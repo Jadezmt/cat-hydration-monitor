@@ -1,8 +1,28 @@
 import torch
+#
+import torch.nn as nn
+import torch.optim as optim
+
 import torchvision
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader
 import os
+
+
+#
+import argparse
+from torchvision.models import efficientnet_b4, EfficientNet_B4_Weights
+
+#
+weight = EfficientNet_B4_Weights.DEFAULT
+model = efficientnet_b4(weights=weight)
+model.classifier[1] = nn.Linear(in_features=1792, out_features=2, bias=True)
+model.to('cuda')
+
+
+
+
+
 
 # data path
 root = 'data'
@@ -29,10 +49,43 @@ test_set = torchvision.datasets.ImageFolder(os.path.join(root, test_set_name), a
 train_loader = DataLoader(train_set, batch_size=1, shuffle=True)
 test_set = DataLoader(test_set, batch_size=1, shuffle=False)
 
-if __name__ == "__main__":
-    for img, label in train_loader:
-        # training  
 
+
+
+
+if __name__ == "__main__":
+
+#
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.SGD(model.parameters(), lr=0.001,
+                      momentum=0.9, weight_decay=5e-4)
+
+    epochs = 10
+    for epoch in range(epochs):
+        train_loss = 0
+        total = 0
+        correct = 0
+
+        
+
+        for img, label in train_loader:
+            model.train()
+            # training  
+            img, label = img.to('cuda'), label.to('cuda')
+            optimizer.zero_grad()
+            outputs = model(img)
+            loss = criterion(outputs, label)
+            loss.backward()
+            optimizer.step()
+
+            train_loss += loss.item()
+            _, predicted = outputs.max(1)
+            total += label.size(0)
+            correct += predicted.eq(label).sum().item()
+        
+        print('epoch:', str(epoch+1))
+        print('training loss:', str(train_loss/len(train_loader)))
+        print('training acc:', str(correct/total))
 
 
     
