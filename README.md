@@ -39,8 +39,8 @@ Ensure you have the checkpoint file in the correct directory before running infe
 Use the `main.py` script to train the model. This script handles data loading, augmentation, and model training.
 
 #### Video Streaming:
-Sender: The `sender.py` script captures video from a camera and sends it to the server for processing.
-Receiver: The `receiver.py` script receives the video stream, performs inference using the trained model, and logs the results.
+##### Sender: The `sender.py` script captures video from a camera and sends it to the server for processing.
+##### Receiver: The `receiver.py` script receives the video stream, performs inference using the trained model, and logs the results.
 
 #### Inference:
 The `prediction.py` script is used for model inference. It processes images and predicts whether a cat is drinking.
