@@ -1,0 +1,124 @@
+{% from "_macros.html" import icon with context %}
+{# The comparison. Fetched again by HTMX whenever live.js fires "polo:shadow"
+   (the stream saw a new shadow verdict), so progress shows without polling. #}
+{% macro secs(ms) %}{{ "-" if ms is none else "%.1f s" | format(ms / 1000) }}{% endmacro %}
+<div class="stack" id="shadow-results" hx-get="/shadow/results{{ '?labels=blind' if blind }}"
+     hx-trigger="polo:shadow from:body throttle:3s" hx-swap="outerHTML">
+{% if not candidate %}
+  <section class="card empty">
+    {{ icon("tag") }}
+    <h2>Nothing to compare yet</h2>
+    <p>Choose a candidate model or prompt above. It will judge the same events as the one in use, and the two are compared here.</p>
+  </section>
+{% else %}
+  {% if progress and (cfg.enabled or progress.left) and not same %}
+  <section class="card">
+    <div class="card-head"><h2>Progress</h2>
+      <span class="muted">{% if cfg.enabled %}{{ "running" if progress.left else "up to date, waiting for new events" }}{% else %}stopped{% endif %}</span></div>
+    <div class="bar" role="img" aria-label="{{ progress.done }} of {{ progress.eligible }} events judged by the candidate"><i style="width: {{ (100 * progress.done / progress.eligible) | round(1) if progress.eligible else 0 }}%"></i></div>
+    <p class="small">The candidate has judged <b>{{ progress.done }}</b> of {{ plural(progress.eligible, "event") }} recorded since {{ since_ts | moment(today) }}{% if progress.left %}; {{ progress.left }} to go{% endif %}. Events wait here until production has judged them.</p>
+  </section>
+  {% endif %}
+
+  {% if not cmp.judged %}
+  <section class="card empty">
+    {{ icon("clock") }}
+    <h2>No results yet</h2>
+    <p>{% if cfg.enabled %}The candidate has not judged an event yet. The first results appear here on their own.{% else %}Start the trial to let the candidate judge events.{% endif %}</p>
+  </section>
+  {% else %}
+
+  {% if cmp.warnings %}
+  <div class="alert alert-warn" role="status">{{ icon("alert") }}<div><strong>Too little to go on</strong>{% for w in cmp.warnings %}<p>{{ w }}</p>{% endfor %}</div></div>
+  {% endif %}
+
+  <dl class="tiles">
+    <div class="tile"><dt>Events judged by both</dt><dd>{{ cmp.n }}{% if cmp.failed %}<small>the candidate failed on {{ cmp.failed }} more</small>{% endif %}</dd></div>
+    <div class="tile"><dt>Same answer</dt><dd>{{ cmp.agree_pct | percent }}<small>{{ cmp.agree }} of {{ cmp.n }} events</small></dd></div>
+    <div class="tile"><dt>Disagree about drinking</dt><dd>{{ cmp.drinking.production_only + cmp.drinking.candidate_only }}<small>{{ cmp.drinking.production_only }} only in use says drinking, {{ cmp.drinking.candidate_only }} only the candidate</small></dd></div>
+    <div class="tile"><dt>Time per event</dt><dd>{{ secs(cmp.latency.candidate_ms) }}<small>candidate, median; in use: {{ secs(cmp.latency.production_ms) }}</small></dd></div>
+  </dl>
+
+  <div class="grid-2">
+    <section class="card">
+      <div class="card-head"><h2>Against your labels</h2>
+        <span class="muted">{{ plural(cmp.truth.n, "labelled event") }}{{ ", blind only" if blind }}</span></div>
+      {% if cmp.truth.n %}
+      <div class="table-scroll">
+        <table class="data">
+          <thead><tr><th></th><th>Drinks found</th><th>Missed</th><th>False alarms</th><th>Right</th></tr></thead>
+          <tbody>
+            {% for name, key in (("In use", "production"), ("Candidate", "candidate")) %}
+            {% set t = cmp.truth[key] %}
+            <tr><td>{{ name }}</td>
+              <td>{{ t.found }} of {{ cmp.truth.drinks }}</td>
+              <td>{{ t.missed }}</td>
+              <td>{{ t.false_alarms }}</td>
+              <td>{{ t.right }} of {{ cmp.truth.n }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="card-note">Of the {{ plural(cmp.truth.n, "event") }} here that you have labelled, {{ cmp.truth.drinks }} show drinking. A false alarm is an event called drinking that you labelled as something else; "right" counts every event where the answer matches your label, drinking or not.</p>
+      {% if cmp.truth.split_n %}
+      <p class="card-note">Where the two gave different answers and you have labelled the event ({{ plural(cmp.truth.split_n, "event") }}): the one in use was right {{ plural(cmp.truth.split.production, "time") }}, the candidate {{ plural(cmp.truth.split.candidate, "time") }}{% if cmp.truth.split.neither %}, neither {{ plural(cmp.truth.split.neither, "time") }}{% endif %}.</p>
+      {% endif %}
+      {% else %}
+      <p class="muted">None of the compared events has a label from you{{ " that was given blind" if blind }}. Without labels this page can only say how alike the two are, not which is right. <a href="/label">Label some events</a>.</p>
+      {% endif %}
+      {% if blind %}
+      <p class="card-note">Counting only labels given on the Label page, without seeing a model's answer. <a href="/shadow">Count every label</a>.</p>
+      {% elif cmp.truth.review %}
+      <p class="card-note">{{ cmp.truth.review }} of these labels {{ "was" if cmp.truth.review == 1 else "were" }} given while looking at the answer of the model in use, which leans them in its favour.{% if cmp.truth.blind %} <a href="/shadow?labels=blind">Count only the {{ cmp.truth.blind }} blind labels</a>.{% else %} None of the compared events has a blind label yet.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Answer by answer</h2><span class="muted">rows: in use · columns: candidate</span></div>
+      <div class="table-scroll">
+        <table class="data">
+          <thead><tr><th>In use \ Candidate</th>{% for c in labels %}<th>{{ c | label_short }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for pl in labels %}
+            <tr><td>{{ pl | label_short }}</td>{% for c in labels %}<td class="{{ 'is-diag' if pl == c }}">{{ cmp.matrix[pl][c] or "·" }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="card-note">The bold diagonal is where both gave the same answer.{% if cmp.production_configs | length > 1 %} The answers in use on these events came from more than one setup ({% for c in cmp.production_configs %}{{ c.n }} from {{ c.model }} · {{ c.prompt }}{{ ", " if not loop.last }}{% endfor %}), because it was changed along the way.{% elif cmp.production_configs %} The answers in use came from {{ cmp.production_configs[0].model }} · {{ cmp.production_configs[0].prompt }} · thinking {{ "on" if cmp.production_configs[0].thinking else "off" }}.{% endif %}</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2>Where they disagree</h2><span class="muted">{{ plural(cmp.n_disagreements, "event") }}{% if cmp.n_disagreements > cmp.disagreements | length %}, newest {{ cmp.disagreements | length }} shown{% endif %}</span></div>
+    {% if cmp.disagreements %}
+    <div class="table-scroll trial-list">
+      <table class="data">
+        <thead><tr><th>Event</th><th>In use</th><th>Candidate</th><th>Your label</th><th>Who was right</th></tr></thead>
+        <tbody>
+          {% for d in cmp.disagreements %}
+          <tr><td><a href="/events/{{ d.id }}">{{ d.start_ts | moment(today) }}</a> <span class="muted">{{ d.duration_s | duration(true) }}</span></td>
+            <td>{{ d.production | label_short }}</td>
+            <td>{{ d.candidate | label_short }}</td>
+            <td>{{ d.human | label_short if d.human else "not labelled" }}</td>
+            <td>{% if d.right == "production" %}In use{% elif d.right == "candidate" %}Candidate{% elif d.right == "neither" %}Neither{% else %}<a href="/events/{{ d.id }}">Look</a>{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="card-note">Open an event to see its frames and label it. Labelling the disagreements is the quickest way to find out which of the two is better.</p>
+    {% else %}
+    <p class="muted">They gave the same answer on every event so far.</p>
+    {% endif %}
+    {% if cmp.failures %}
+    <details class="disclose" style="margin-top: 10px">
+      <summary>The candidate failed on {{ plural(cmp.failed, "event") }}</summary>
+      <dl class="kv small">
+        {% for f in cmp.failures %}<dt><a href="/events/{{ f.id }}">{{ f.start_ts | moment(today) }}</a></dt><dd class="mono">{{ f.error | truncate(160) }}</dd>{% endfor %}
+      </dl>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+{% endif %}
+</div>

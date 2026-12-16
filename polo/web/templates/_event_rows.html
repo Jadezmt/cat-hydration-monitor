@@ -1,0 +1,11 @@
+{% for e in events %}
+{% include "_event_row.html" %}
+{% endfor %}
+{% if cursor %}
+<div class="row more-row" style="display: block; margin: 0">
+  {% set more = "label=" ~ f_label ~ "&checked=" ~ f_checked ~ ("&cat=" ~ cat_value if cat_value else "") ~ "&before=" ~ cursor %}
+  <a class="btn" href="/events?{{ more }}"
+     hx-get="/events?{{ more }}&partial=1"
+     hx-target="closest .more-row" hx-swap="outerHTML">Show earlier events</a>
+</div>
+{% endif %}

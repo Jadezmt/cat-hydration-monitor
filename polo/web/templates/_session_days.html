@@ -1,0 +1,18 @@
+{% for day in days %}
+<div class="day-head">
+  <h2>{{ day.date | day_name(today, long=true) }}</h2>
+  <span>{{ plural(day.count, "drink") }} · {{ day.drinking_s | duration }}</span>
+</div>
+<div class="rows">
+  {% for s in day.sessions %}
+  {% include "_session_row.html" %}
+  {% endfor %}
+</div>
+{% endfor %}
+{% if cursor %}
+{% set more = "before=" ~ cursor ~ ("&cat=" ~ cat_value if cat_value else "") %}
+<div class="more-row">
+  <a class="btn" href="/sessions?{{ more }}" hx-get="/sessions?{{ more }}&partial=1"
+     hx-target="closest .more-row" hx-swap="outerHTML">Show earlier days</a>
+</div>
+{% endif %}

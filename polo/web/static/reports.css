@@ -1,0 +1,143 @@
+/* The weekly report and the list of weeks. Owned by the reports feature.
+   Loaded only by those two pages. Colours are app.css's roles; the print
+   rules at the end turn the page into a black-on-white sheet. */
+
+/* --- the list of weeks ------------------------------------------------------ */
+
+.wrow { display: flex; align-items: center; gap: 12px; padding: 14px 16px; color: var(--ink); }
+.wrow + .wrow { border-top: 1px solid var(--line); }
+.wrow:hover { background: var(--surface-2); text-decoration: none; }
+.wrow-main { flex: 1; min-width: 0; }
+.wrow-main b { display: block; font-weight: 650; font-size: 16px; }
+.wrow-main span { display: block; color: var(--ink-2); font-size: 14px; }
+.wrow > svg { color: var(--ink-2); }
+.rows + .card-note { padding: 0 4px; }
+
+/* --- the sheet -------------------------------------------------------------- */
+
+.sheet-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.sheet-head h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; font-weight: 680; margin-top: 2px; }
+.sheet-head p:last-child { color: var(--ink-2); font-size: 14.5px; margin-top: 4px; }
+.sheet-cat-name { font-size: 20px; font-weight: 680; letter-spacing: -.01em; padding: 0 2px; }
+.sheet-cat.is-next { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line-strong); }
+.sheet .tile dd { font-size: 24px; }
+.sheet .card > h2 .unit { font-weight: 400; font-size: 13.5px; color: var(--ink-2); margin-left: 4px; white-space: nowrap; }
+.sheet .grid-2 { align-items: stretch; }
+
+/* Column chart made of boxes: a plot with one flex column per value and a row
+   of labels under it. Bars are at most 24px wide with rounded tops; the value
+   sits on the bar in text ink, never in the bar's colour. */
+.rbars { margin-top: 12px; }
+.rbars-plot {
+  position: relative; height: 132px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  gap: 2px; border-bottom: 1px solid var(--line-strong);
+}
+.rbar { height: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.rbar b { font-size: 12.5px; font-weight: 600; line-height: 18px; height: 20px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rbar i {
+  display: block; flex: none; width: 70%; max-width: 24px; min-height: 2px;
+  border-radius: 4px 4px 0 0; background: var(--accent);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.rbar.is-partial i { background: var(--accent-faint); }
+.rbar em { font-style: normal; font-size: 11px; color: var(--ink-2); line-height: 1.2; text-align: center; padding-bottom: 6px; }
+.rbars-axis { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin-top: 5px; text-align: center; font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rbars-axis .is-none, .rbars-axis .is-future { opacity: .6; }
+.rbars.is-dense .rbars-plot { height: 104px; gap: 1px; }
+.rbars.is-dense .rbars-axis { gap: 1px; text-align: left; font-size: 11.5px; }
+.rbars.is-dense .rbars-axis span { overflow: visible; white-space: nowrap; width: 0; }
+.rbars.is-dense .rbar i { width: 78%; border-radius: 3px 3px 0 0; }
+.rbars-ref { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--ink-2); pointer-events: none; z-index: 1; }
+.legend i.k-partial { background: var(--accent-faint); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.legend i.k-ref { height: 0; width: 16px; border-radius: 0; background: none; border-top: 1px solid var(--ink-2); }
+
+.sheet .segbar div, .sheet .legend i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+table.rtable td, table.rtable th { white-space: normal; }
+table.rtable td:first-child { white-space: nowrap; }
+table.rtable tfoot td { font-weight: 650; border-bottom: 0; border-top: 1px solid var(--line-strong); }
+table.rtable .mark { font-size: 12px; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 5px; padding: 0 5px; margin-left: 4px; }
+table.rtable .rtable-none { text-align: left; color: var(--ink-2); font-style: italic; }
+table.rtable tr.is-partial td { color: var(--ink-2); }
+.sheet .table-scroll { max-height: none; }
+@media (max-width: 520px) {
+  table.rtable { font-size: 13px; }
+  table.rtable th, table.rtable td { padding: 6px 4px; }
+}
+
+.rlist { margin-top: 8px; }
+.rlist li { display: flex; gap: 12px; padding: 7px 0; font-size: 15px; align-items: baseline; }
+.rlist li + li { border-top: 1px solid var(--line); }
+.rlist span { color: var(--ink-2); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 122px; }
+.rlist b { font-weight: 600; }
+.rfacts { margin-top: 10px; display: grid; gap: 8px; font-size: 14.5px; color: var(--ink-2); }
+.rfacts li { padding-left: 14px; position: relative; }
+.rfacts li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--line-strong); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rfacts b { color: var(--ink); font-weight: 600; }
+.rsub { font-weight: 600; font-size: 14.5px; margin-top: 14px; }
+.sheet-data { margin-top: 28px; }
+
+/* --- on paper ---------------------------------------------------------------- */
+
+@page { margin: 12mm 13mm; }
+
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #fff; --surface: #fff; --surface-2: #f3f2ef; --ink: #111; --ink-2: #4a4d52;
+    --line: #dcdad5; --line-strong: #b5b2ab; --accent: #257de0; --accent-ink: #1757ac;
+    --accent-soft: #e4effc; --accent-faint: #9dc8f7; --series-2: #f47230;
+    --warn-soft: #fff5d9; --warn-ink: #6a4700; --crit-soft: #fdecec; --crit-ink: #a12122;
+    --shadow: none;
+  }
+  html, body { background: #fff; }
+  body { font-size: 10.5pt; line-height: 1.4; }
+  body > :not(main), .no-print { display: none !important; }
+  .container { max-width: none; padding: 0; margin: 0; }
+  a { color: inherit; text-decoration: none; }
+
+  .sheet.stack > * + *, .sheet-cat.stack > * + *, .sheet-data.stack > * + * { margin-top: 9pt; }
+  .sheet-top { display: block; border-bottom: 1.5pt solid #111; padding-bottom: 6pt; }
+  .sheet-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.sheet-head h1 { font-size: 17pt; }
+  .sheet-head p:last-child { font-size: 9.5pt; }
+  .eyebrow { font-size: 8.5pt; }
+
+  .card, .tile, .alert { box-shadow: none; break-inside: avoid; }
+  .card { padding: 9pt 11pt; border-radius: 6pt; }
+  .card > h2 { font-size: 11pt; }
+  .sheet .card > h2 .unit { font-size: 8.5pt; }
+  .card-note, .rfacts, .legend, .rlist li { font-size: 9pt; }
+  .card-note { margin-top: 6pt; }
+  .alert { padding: 7pt 10pt; }
+  .alert p { font-size: 9.5pt; }
+
+  .tiles { grid-template-columns: repeat(4, 1fr); gap: 7pt; }
+  .tile { padding: 7pt 9pt; border-radius: 6pt; }
+  .tile dt { font-size: 8.5pt; }
+  .sheet .tile dd { font-size: 14pt; }
+  .tile dd small { font-size: 8pt; }
+  .grid-2 { grid-template-columns: 1fr 1fr; gap: 9pt; }
+
+  .rbars { margin-top: 6pt; }
+  .rbars-plot { height: 88pt; }
+  .rbars.is-dense .rbars-plot { height: 62pt; }
+  .rbar b { font-size: 8.5pt; height: 14pt; line-height: 13pt; }
+  .rbar i { max-width: 18pt; }
+  .rbars-axis, .rbars.is-dense .rbars-axis, .rbar em { font-size: 8pt; }
+  .segbar { height: 18pt; margin-top: 8pt; }
+  .segbar div { font-size: 9pt; }
+
+  table.data { font-size: 9pt; }
+  table.data th, table.data td { padding: 2.5pt 7pt; }
+  table.data thead th { position: static; }
+  .table-scroll { overflow: visible; margin-top: 4pt; }
+  .rlist span { min-width: 84pt; font-size: 9pt; }
+  .rlist li { padding: 3pt 0; }
+  .rfacts { gap: 3pt; margin-top: 5pt; }
+
+  /* Each further cat starts a page of its own; the notes follow the last. */
+  .sheet-cat.is-next { break-before: page; border-top: 0; margin-top: 0; padding-top: 0; }
+  .sheet-cat-name { font-size: 14pt; }
+  .sheet-data { margin-top: 9pt; }
+}

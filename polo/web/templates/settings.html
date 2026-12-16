@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p>Only admins can change these.</p></div></div>
+<form class="stack narrow" method="post" action="/settings">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  {% if saved %}<p class="form-ok" role="status">Saved.</p>{% endif %}
+  {% if errors %}<div class="form-error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+
+  {% if only_cat %}
+  <fieldset class="card">
+    <legend>Your cat</legend>
+    <label class="field"><span>Name</span>
+      <input class="input" name="cat_name" value="{{ v.cat_name }}" maxlength="30" required></label>
+    <p class="card-note">More than one cat? <a href="/cats">Add the others</a> and the site will keep their drinks apart.</p>
+  </fieldset>
+  {% else %}
+  <section class="card">
+    <h2>Your cats</h2>
+    <p class="muted" style="margin-top: 6px">{{ cat }}. Their names, descriptions and photos are on the <a href="/cats">Cats</a> page.</p>
+  </section>
+  {% endif %}
+
+  <fieldset class="card">
+    <legend>Drinking alerts</legend>
+    <p class="muted small">These two limits decide the warnings on the home page and the alerts that are emailed. Where the email goes is set under <a href="/alerts/settings">Alert delivery</a>.</p>
+    <label class="field"><span>Warn when today is below</span>
+      <span class="input-row"><input class="input" type="number" name="alert_low_pct" value="{{ v.alert_low_pct }}" min="5" max="95" step="1" inputmode="numeric" required> % of the usual amount</span>
+      <small>Compared with what {{ v.cat_name if only_cat else "each cat" }} has usually had by the same time of day, over the last 7 days. Both the number of drinks and the drinking time must be below this.</small></label>
+    <label class="field"><span>Warn when there has been no drink for</span>
+      <span class="input-row"><input class="input" type="number" name="alert_gap_hours" value="{{ v.alert_gap_hours }}" min="0" max="72" step="1" inputmode="numeric" required> hours</span>
+      <small>0 turns this warning off.</small></label>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Counting drinks</legend>
+    <label class="field"><span>Pauses shorter than this are one drink</span>
+      <span class="input-row"><input class="input" type="number" name="session_gap_s" value="{{ v.session_gap_s }}" min="5" max="600" step="1" inputmode="numeric" required> seconds</span>
+      <small>A cat that lifts its head and carries on is still one drink. Changing this recounts every day.</small></label>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>The model that judges new events</legend>
+    <label class="field"><span>Model</span>
+      <input class="input" name="judge_model" value="{{ v.judge_model }}" list="judge-models" maxlength="80" required autocapitalize="none" spellcheck="false">
+      <datalist id="judge-models">{% for m in models %}<option value="{{ m }}">{% endfor %}</datalist>
+      <small>The name of a model installed in Ollama on the PC.</small></label>
+    <label class="field"><span>Prompt</span>
+      {% if prompts %}
+      <select class="input" name="judge_prompt">
+        <option value=""{% if not v.judge_prompt %} selected{% endif %}>Default{% if default_prompt %} (currently {{ default_prompt }}){% endif %}</option>
+        {% for pr in prompts %}<option value="{{ pr.id }}"{% if v.judge_prompt == pr.id %} selected{% endif %}>{{ pr.id }}</option>{% endfor %}
+      </select>
+      <small>{% for pr in prompts %}{% if pr.summary %}<b>{{ pr.id }}</b>: {{ pr.summary }}.{{ " " }}{% endif %}{% endfor %}</small>
+      {% else %}
+      <input class="input" name="judge_prompt" value="{{ v.judge_prompt }}" maxlength="80" autocapitalize="none" spellcheck="false">
+      <small>The id of a prompt. Leave empty for the judge's default.</small>
+      {% endif %}</label>
+    <label class="check" style="margin-top: 14px">
+      <input type="checkbox" name="judge_thinking" value="1"{% if v.judge_thinking %} checked{% endif %}>
+      <span>Let the model think before answering<small>Slower. Whether it is more accurate is what the model comparison measures.</small></span></label>
+    <p class="card-note">These apply to events judged from now on. Events already judged keep their verdict.</p>
+  </fieldset>
+
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Save settings</button></div>
+</form>
+{% endblock %}

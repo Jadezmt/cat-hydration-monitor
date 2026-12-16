@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}More{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>More</h1><p>Signed in as {{ user.username }}.</p></div></div>
+<div class="stack narrow">
+  <ul class="menu-list">
+    <li><a href="/events">{{ icon("camera") }}<span>Events</span><small>{{ counts.events }} recorded</small></a></li>
+    <li><a href="/reports">{{ icon("chart") }}<span>Reports</span></a></li>
+    <li><a href="/alerts">{{ icon("pulse") }}<span>Alerts</span></a></li>
+    <li><a href="/system">{{ icon("pulse") }}<span>System</span></a></li>
+  </ul>
+  <ul class="menu-list">
+    <li><a href="/cats">{{ icon("drop") }}<span>Cats</span></a></li>
+    <li><a href="/devices">{{ icon("camera") }}<span>Cameras</span></a></li>
+    <li><a href="/shadow">{{ icon("tag") }}<span>Model trial</span></a></li>
+  </ul>
+  <ul class="menu-list">
+    <li><a href="/account">{{ icon("user") }}<span>Account</span></a></li>
+    {% if user.is_admin %}
+    <li><a href="/settings">{{ icon("gear") }}<span>Settings</span></a></li>
+    <li><a href="/admin/users">{{ icon("users") }}<span>Users</span></a></li>
+    {% endif %}
+  </ul>
+  <form method="post" action="/logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <ul class="menu-list"><li><button type="submit">{{ icon("exit") }}<span>Sign out</span></button></li></ul>
+  </form>
+</div>
+{% endblock %}

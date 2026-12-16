@@ -1,0 +1,12 @@
+{% from "_macros.html" import icon with context %}
+<div>
+  {% if o.ok %}
+  <p class="card-note"><span class="chip chip-good">{{ icon("check") }}Reachable</span> Answered in {{ o.ms }} ms.{% if o.has_model %} The model in use, {{ wanted }}, is installed.{% endif %}</p>
+  {% if not o.has_model %}
+  <p class="alert alert-warn" style="margin-top: 10px" role="status">{{ icon("alert") }}<span>The model in use, {{ wanted }}, is not installed there. Installed: {{ o.models | join(", ") or "none" }}.</span></p>
+  {% endif %}
+  {% else %}
+  <p class="card-note"><span class="chip chip-crit">{{ icon("x") }}Not reachable</span> The PC did not answer just now. New events wait in the queue until it is back.</p>
+  <p class="mono muted" style="margin-top: 6px">{{ o.error }}</p>
+  {% endif %}
+</div>

@@ -1,0 +1,73 @@
+{% from "_macros.html" import icon with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
+  <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0f10" media="(prefers-color-scheme: dark)">
+  <title>{% block title %}{{ cat }}{% endblock %} · Polo Water</title>
+  <link rel="icon" href="{{ static_url('icon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static_url('app.css') }}">
+  <script src="{{ static_url('vendor/htmx.min.js') }}" defer></script>
+  <link rel="stylesheet" href="{{ static_url('live.css') }}">
+  <link rel="stylesheet" href="{{ static_url('alerts.css') }}">
+  <script src="{{ static_url('app.js') }}" defer></script>
+  <script src="{{ static_url('live.js') }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+{% set section = path.split("/")[1] or "home" %}
+<body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+  <header class="app-header">
+    <div class="app-header-in">
+      <a class="brand" href="/">{{ icon("drop") }}<span>Polo Water</span></a>
+      <nav class="nav" aria-label="Main">
+        {% for key, href, name in [("home", "/", "Home"), ("sessions", "/sessions", "Sessions"),
+                                    ("events", "/events", "Events"), ("label", "/label", "Label"),
+                                    ("analytics", "/analytics", "Analytics"), ("reports", "/reports", "Reports"),
+                                    ("system", "/system", "System")] %}
+        <a href="{{ href }}"{% if section == key %} aria-current="page"{% endif %}>{{ name }}</a>
+        {% endfor %}
+      </nav>
+      <span class="header-spacer"></span>
+      {% include "_alerts_nav.html" %}
+      <details class="user-menu">
+        <summary>{{ icon("user") }}<span>{{ user.username }}</span></summary>
+        <div class="menu">
+          <a href="/alerts">Alerts</a>
+          <a href="/cats">Cats</a>
+          <a href="/devices">Cameras</a>
+          <a href="/shadow">Model trial</a>
+          <hr>
+          <a href="/account">Account</a>
+          {% if user.is_admin %}
+          <a href="/settings">Settings</a>
+          <a href="/admin/users">Users</a>
+          {% endif %}
+          <hr>
+          <form method="post" action="/logout">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button type="submit">Sign out</button>
+          </form>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  {% include "_live.html" %}
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <nav class="tabs" aria-label="Main">
+    {% for key, href, name, glyph in [("home", "/", "Home", "home"), ("sessions", "/sessions", "Sessions", "drop"),
+                                       ("analytics", "/analytics", "Analytics", "chart"), ("label", "/label", "Label", "tag"),
+                                       ("more", "/more", "More", "more")] %}
+    {% set on = section == key or (key == "more" and section in ("events", "system", "settings", "account", "admin", "reports", "alerts", "cats", "devices", "shadow")) %}
+    <a href="{{ href }}"{% if on %} aria-current="page"{% endif %}>{{ icon(glyph) }}<span>{{ name }}</span></a>
+    {% endfor %}
+  </nav>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

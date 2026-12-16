@@ -1,0 +1,229 @@
+{% from "_macros.html" import icon, cat_tag, cat_avatar, verdict_line with context %}
+{# The whole home page body. app.js re-fetches it once a minute while the page
+   is on screen, and at once when the server reports new data, so "42 min ago"
+   stays true without a hidden tab polling the Pi.
+
+   With one cat the page is about that cat. With several (hh.multi) the top of
+   the page is one card per cat, because the first question is "is each of
+   them drinking as usual?"; the detail below is for all of them together or,
+   with ?cat=<id>, for the one picked. #}
+<div class="stack" id="home-live" data-refresh="/home/live{{ '?cat=' ~ cat_value if cat_value }}">
+
+{% if not has_events %}
+  <section class="card empty">
+    {{ icon("drop") }}
+    <h2>Waiting for {{ cat }}'s first drink</h2>
+    {% if heartbeat and not camera_stale %}
+    <p>The camera is watching the bowl (last check-in {{ heartbeat.ts | age(now) }}). As soon as something moves there, it will show up here.</p>
+    {% elif heartbeat %}
+    <p>Nothing has been recorded yet, and the camera last checked in {{ heartbeat.ts | age(now) }}. It may have stopped.</p>
+    {% else %}
+    <p>Nothing has been recorded yet, and the camera has not checked in. Once it is running, drinks will show up here.</p>
+    {% endif %}
+    <a class="btn" href="/system">Check the system</a>
+  </section>
+{% else %}
+
+  {# 1. Things that need attention, most serious first. #}
+  {% if camera_stale %}
+  <div class="alert alert-warn" role="status">
+    {{ icon("camera") }}
+    <div><strong>The camera has gone quiet</strong>
+      <p>Its last check-in was {{ heartbeat.ts | age(now) }} ({{ heartbeat.ts | moment(today.date) }}). Drinks since then may be missing. <a href="/system">See the system page</a>.</p></div>
+  </div>
+  {% endif %}
+  {% if hh.multi %}
+  {% for c in cat_cards %}
+  {% if c.cmp.state == "low" %}
+  <div class="alert alert-crit" role="alert">
+    {{ icon("alert") }}
+    <div><strong>{{ c.cat.name }} is drinking much less than usual today</strong>
+      <p>{{ plural(c.today.count, "drink") }} and {{ c.today.drinking_s | duration }} of drinking so far. By {{ now | clock }} it is usually about {{ plural(c.cmp.expected_count | round | int, "drink") }} and {{ c.cmp.expected_s | duration }}.{% if camera_stale %} The camera problem above may be the reason.{% elif unknown and unknown.today %} Some of today's drinks could not be matched to a cat, which may be the reason.{% else %} Worth keeping an eye on.{% endif %}</p></div>
+  </div>
+  {% elif c.gap_alert %}
+  <div class="alert alert-crit" role="alert">
+    {{ icon("alert") }}
+    <div><strong>No drink from {{ c.cat.name }} for {{ c.today.since_last_s | duration }}</strong>
+      <p>The last one ended {{ c.today.last_end_ts | moment(today.date) }}. That is longer than the {{ gap_hours | number }} hours set as the limit.{% if camera_stale %} The camera problem above may be the reason.{% elif unknown %} Drinks that could not be matched to a cat are not counted here.{% endif %}</p></div>
+  </div>
+  {% endif %}
+  {% endfor %}
+  {% elif cmp.state == "low" %}
+  <div class="alert alert-crit" role="alert">
+    {{ icon("alert") }}
+    <div><strong>{{ cat }} is drinking much less than usual today</strong>
+      <p>{{ plural(today.count, "drink") }} and {{ today.drinking_s | duration }} of drinking so far. By {{ now | clock }} it is usually about {{ plural(cmp.expected_count | round | int, "drink") }} and {{ cmp.expected_s | duration }}.{% if camera_stale %} The camera problem above may be the reason.{% else %} Worth keeping an eye on.{% endif %}</p></div>
+  </div>
+  {% elif gap_alert %}
+  <div class="alert alert-crit" role="alert">
+    {{ icon("alert") }}
+    <div><strong>No drink for {{ today.since_last_s | duration }}</strong>
+      <p>The last one ended {{ today.last_end_ts | moment(today.date) }}. That is longer than the {{ gap_hours | number }} hours set as the limit.{% if camera_stale %} The camera problem above may be the reason.{% endif %}</p></div>
+  </div>
+  {% endif %}
+
+  {# 2. The answer to "how is the cat doing today?" #}
+  {% if hh.multi %}
+  <section aria-label="Today, cat by cat">
+    <p class="eyebrow cat-cards-head">Today · {{ today.date.strftime("%A") }} {{ today.date.day }} {{ today.date.strftime("%B") }}</p>
+    <div class="cat-cards">
+      {% for c in cat_cards %}
+      {% set on = picked and picked.id == c.cat.id %}
+      <a class="card cat-card cat-c{{ c.cat.slot }}{{ ' is-picked' if on }}" href="{{ '/' if on else '/?cat=' ~ c.cat.id }}"
+         {% if on %}aria-current="true"{% endif %} title="{{ 'Show all cats together' if on else 'Show ' ~ c.cat.name ~ ' alone below' }}">
+        <div class="cat-card-head">{{ cat_avatar(c.cat) }}<h2>{{ c.cat.name }}</h2></div>
+        <div class="hero-main">
+          <span class="hero-figure">{{ c.today.count }}</span>
+          <span class="hero-unit">{{ "drink" if c.today.count == 1 else "drinks" }} today</span>
+        </div>
+        {{ verdict_line(c.cmp, c.usual, one_of_several=true) }}
+        <dl class="facts">
+          <div><dt>Time spent drinking</dt><dd>{{ c.today.drinking_s | duration }}</dd></div>
+          <div><dt>Last drink</dt>
+            {% if c.today.since_last_s is none %}<dd>None yet</dd>
+            {% else %}<dd>{{ c.today.since_last_s | ago }}<small>ended {{ c.today.last_end_ts | moment(today.date) }}</small></dd>{% endif %}
+          </div>
+        </dl>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% if unknown %}
+  <div class="alert alert-info" role="status">
+    {{ icon("paw") }}
+    <div><strong>{% if unknown.today %}{{ plural(unknown.today, "drink") }} today could not be matched to a cat{% else %}{{ plural(unknown.week, "drink") }} this week could not be matched to a cat{% endif %}</strong>
+      <p>{% if unknown.today and unknown.week > unknown.today %}{{ unknown.week }} in the last 7 days. {% endif %}They are in the totals for all cats, but in no cat's own numbers. <a href="/sessions?cat=none">Say whose they were</a>.</p></div>
+  </div>
+  {% endif %}
+  <div class="filter-group scope" role="group" aria-label="Which cat the charts below are for">
+    <span>Below</span>
+    <a class="pill" href="/"{% if not picked %} aria-current="true"{% endif %}>All cats</a>
+    {% for c in cat_cards %}
+    <a class="pill" href="/?cat={{ c.cat.id }}"{% if picked and picked.id == c.cat.id %} aria-current="true"{% endif %}>{{ c.cat.name }}</a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <section class="card hero" aria-label="Today">
+    <div>
+    <p class="eyebrow">Today · {{ today.date.strftime("%A") }} {{ today.date.day }} {{ today.date.strftime("%B") }}</p>
+    <div class="hero-main">
+      <span class="hero-figure">{{ today.count }}</span>
+      <span class="hero-unit">{{ "drink" if today.count == 1 else "drinks" }} today</span>
+    </div>
+    {{ verdict_line(cmp, usual) }}
+    </div>
+    <dl class="facts">
+      <div><dt>Time spent drinking</dt><dd>{{ today.drinking_s | duration }}</dd></div>
+      <div><dt>Last drink</dt>
+        {% if today.since_last_s is none %}<dd>None yet</dd>
+        {% else %}<dd>{{ today.since_last_s | ago }}<small>ended {{ today.last_end_ts | moment(today.date) }}</small></dd>{% endif %}
+      </div>
+    </dl>
+  </section>
+  {% endif %}
+
+  {% set whose = (picked.name if picked else "all cats together") if hh.multi else none %}
+  <div class="grid-2">
+    {# 3. Today against a normal day. #}
+    <section class="card">
+      <div class="card-head"><h2>Today against a normal day</h2>{% if whose %}<span class="muted">{{ whose }}</span>{% endif %}</div>
+      {% if cmp.state == "no_baseline" %}
+      <p class="muted">A normal day is worked out from the last 7 days. So far {{ usual.days_used }} full {{ "day has" if usual.days_used == 1 else "days have" }} been recorded{{ ' for ' ~ picked.name if picked }}; the comparison starts after {{ min_days }}.</p>
+      {% else %}
+      {% for m in meters %}
+      <div class="meter-row">
+        <div class="meter-head"><span>{{ m.label }}</span><b>{{ m.value }}</b></div>
+        <div class="meter" role="img" aria-label="{{ m.label }}: {{ m.value }} so far, usually {{ m.expected }} by now">
+          <div class="meter-fill" style="width: {{ m.fill }}%"></div>
+          {% if m.mark is not none %}<div class="meter-mark" style="left: {{ m.mark }}%"></div>{% endif %}
+        </div>
+        <p class="meter-key"><i></i>Usually {{ m.expected }} by {{ now | clock }}</p>
+      </div>
+      {% endfor %}
+      {% endif %}
+
+      <div class="card-head" style="margin-top: 22px"><h2>Drinks per day</h2><span class="muted">last 7 days{% if usual.count_full is not none %} · line: average {{ usual.count_full | number }}{% endif %}</span></div>
+      <div class="weekbars-plot" role="img" aria-label="Drinks per day over the last week; the numbers are listed below">
+        {% for d in week %}
+        <div class="weekbar{{ ' is-today' if d.today }}{{ ' is-unused' if not d.used }}" title="{{ d.date | day_name(today.date) }}: {{ plural(d.count, 'drink') }}{{ ' so far' if d.today }}{{ ' (not counted: the camera recorded nothing, or only part of the day)' if not d.used }}"><i style="height: {{ d.height }}%"></i></div>
+        {% endfor %}
+        {% if usual.count_full is not none %}
+        <div class="week-avg" style="bottom: {{ week_avg_top }}%"></div>
+        {% endif %}
+      </div>
+      <div class="weeklabels">
+        {% for d in week %}
+        <span class="{{ 'is-today' if d.today }}"><b>{{ d.count }}</b>{{ "Today" if d.today else d.date.strftime("%a") }}</span>
+        {% endfor %}
+      </div>
+      {% if usual.count_full is not none %}
+      <p class="card-note">A normal day: {{ plural(usual.count_full, "drink") }}, {{ usual.drinking_s_full | duration }} of drinking (average of {{ plural(usual.days_used, "recorded day") }}). Today's bar is still growing.</p>
+      {% endif %}
+    </section>
+
+    {# 4. When it happened. #}
+    <section class="card">
+      <div class="card-head"><h2>Today's timeline</h2><a href="/sessions{{ '?cat=' ~ cat_value if cat_value }}">All sessions</a></div>
+      <div class="timeline" role="img" aria-label="{{ plural(today.count, 'drink') }} today{% if drinks %}, at {% for d in drinks %}{{ d.start_ts | clock }}{{ ' (' ~ hh.cat_name(d.cat_id, 'not identified') ~ ')' if hh.multi }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}">
+        <div class="timeline-future" style="left: {{ now_left }}%"></div>
+        {% for h in (6, 12, 18) %}<div class="timeline-grid" style="left: {{ h / 24 * 100 }}%"></div>{% endfor %}
+        {% for v in other_visits %}
+        <a class="timeline-visit" href="/events/{{ v.event_ids[0] }}" style="left: {{ v.left }}%; width: {{ v.width }}%" title="{{ v.start_ts | clock }}: at the bowl without drinking"></a>
+        {% endfor %}
+        {% for d in drinks %}
+        <a class="timeline-mark{{ ' cat-c' ~ hh.slot(d.cat_id) if hh.multi }}" href="/sessions/by-event/{{ d.event_id }}" style="left: {{ d.left }}%; width: {{ d.width }}%" title="{{ d.start_ts | clock }}: {{ hh.cat_name(d.cat_id, 'a cat') ~ ' ' if hh.multi }}drank for {{ d.duration_s | duration }}{{ ' (' ~ hh.device(d.device_id) ~ ')' if hh.multi_device }}"></a>
+        {% endfor %}
+        <div class="timeline-now" style="left: {{ now_left }}%" title="Now"></div>
+      </div>
+      <div class="timeline-axis" aria-hidden="true">
+        {% for h in (0, 6, 12, 18, 24) %}<span style="left: {{ h / 24 * 100 }}%">{{ "%02d:00" | format(h) }}</span>{% endfor %}
+      </div>
+      <p class="legend">
+        {% if hh.multi %}
+        {% for c in hh.cats if not picked or picked.id == c.id %}
+        <span><i class="cat-c{{ c.slot }}"></i>{{ c.name }} ({{ drinks | selectattr("cat_id", "equalto", c.id) | list | length }})</span>
+        {% endfor %}
+        {% set nameless = drinks | selectattr("cat_id", "none") | list | length %}
+        {% if nameless %}<span><i class="cat-c0"></i>Not identified ({{ nameless }})</span>{% endif %}
+        {% else %}
+        <span><i></i>Drink</span>
+        {% endif %}
+        <span><i class="k-visit"></i>At the bowl, no drink ({{ other_visits | length }})</span>
+        <span><i class="k-now"></i>Now</span>
+      </p>
+
+      <div class="card-head" style="margin-top: 22px"><h2>Latest drinks</h2></div>
+      {% if recent %}
+      <div class="drink-grid">
+        {% for s in recent %}
+        <a class="drink-card" href="/sessions/by-event/{{ s.event_id }}">
+          {% if s.snapshot_url %}<img src="{{ s.snapshot_url }}" alt="{{ hh.cat_name(s.cat_id, 'A cat') if hh.multi else cat }} at the bowl" loading="lazy" width="640" height="480">{% else %}<div class="thumb-empty"></div>{% endif %}
+          <div><b>{{ s.start_ts | moment(today.date) }}</b><span>{{ s.duration_s | duration }}</span></div>
+          {% if hh.multi %}<div class="drink-who">{{ cat_tag(s.cat_id) }}</div>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">No drinks recorded yet. Things the camera has seen are under <a href="/events">Events</a>.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  {# 5. Is the machinery behind this working? One quiet line. #}
+  <p class="statusline">
+    {% if heartbeat %}
+    <span><i class="dot {{ 'dot-warn' if camera_stale else 'dot-good' }}"></i>Camera checked in {{ heartbeat.ts | age(now) }}</span>
+    {% else %}
+    <span><i class="dot"></i>No camera check-in found</span>
+    {% endif %}
+    {% if queue.waiting %}
+    <span><i class="dot {{ 'dot-warn' if queue.waiting > 20 else '' }}"></i>{{ plural(queue.waiting, "event") }} waiting to be looked at by the model</span>
+    {% elif queue.gave_up %}
+    <span><i class="dot dot-warn"></i>{{ plural(queue.gave_up, "event") }} the model could not judge</span>
+    {% else %}
+    <span><i class="dot dot-good"></i>Every event has been looked at</span>
+    {% endif %}
+    <a href="/system">System</a>
+  </p>
+{% endif %}
+</div>

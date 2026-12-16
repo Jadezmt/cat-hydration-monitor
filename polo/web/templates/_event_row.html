@@ -1,0 +1,21 @@
+{% from "_macros.html" import icon, label_choice, state_chip, cat_tag, device_tag with context %}
+<div class="row event-row" id="event-{{ e.id }}">
+  <a class="row-thumb" href="/events/{{ e.id }}">
+    {% if e.thumb_url %}<img src="{{ e.thumb_url }}" alt="Snapshot of this event" loading="lazy" width="640" height="480">{% endif %}
+  </a>
+  <div class="row-main">
+    <div class="row-title">
+      <a href="/events/{{ e.id }}">{{ e.start_ts | moment(today) }}</a>
+      <span class="muted small">{{ e.duration_s | duration }}</span>
+      {{ state_chip(e) }}
+      {% if e.at_bowl %}{{ cat_tag(e.cat_id) }}{% endif %}
+      {{ device_tag(e.device_id) }}
+    </div>
+    {% if e.model_label %}
+    <p class="row-note"><b>{{ e.model_label | label_short }}</b>{% if e.confidence is not none %} ({{ (e.confidence * 100) | round | int }}% sure){% endif %}{% if e.note %}: {{ e.note }}{% endif %}</p>
+    {% endif %}
+  </div>
+  <div class="row-actions">
+    {{ label_choice(e, "row") }}
+  </div>
+</div>

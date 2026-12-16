@@ -1,0 +1,21 @@
+{% extends "public.html" %}
+{% block title %}Sign in · Polo Water{% endblock %}
+{% block intro %}
+<h1>Polo Water</h1>
+<p>Sign in to see how your cat is drinking.</p>
+{% endblock %}
+{% block content %}
+<form class="card" method="post" action="/login">
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="next" value="{{ next or '/' }}">
+  <label class="field"><span>Username</span>
+    <input class="input" name="username" value="{{ username or '' }}" autocomplete="username"
+           autocapitalize="none" autocorrect="off" spellcheck="false" required
+           {% if not username %}autofocus{% endif %}></label>
+  <label class="field"><span>Password</span>
+    <input class="input" type="password" name="password" autocomplete="current-password" required
+           {% if username %}autofocus{% endif %}></label>
+  <div class="form-actions"><button class="btn btn-primary btn-block" type="submit">Sign in</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}System{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>System</h1><p>Whether the camera, the model and the storage behind {{ cat }}'s numbers are working.</p></div>
+</div>
+<div class="status-grid">
+  <section class="card">
+    <div class="status-head">
+      {{ icon("camera") }}<h2>Camera</h2>
+      {% if not heartbeat %}<span class="chip">No check-in found</span>
+      {% elif camera_stale %}<span class="chip chip-warn">{{ icon("alert") }}Quiet</span>
+      {% else %}<span class="chip chip-good">{{ icon("check") }}Working</span>{% endif %}
+    </div>
+    {% if heartbeat %}
+    <p class="card-note">Last check-in {{ heartbeat.ts | age(now) }} ({{ heartbeat.ts | moment(today) }}). The camera saves one frame every 10 minutes to show it is alive.</p>
+    <div class="beat-img"><img src="{{ heartbeat.url }}" alt="The newest frame from the bowl camera" width="640" height="480"></div>
+    {% else %}
+    <p class="card-note">The camera saves a frame every 10 minutes to show it is alive. None has arrived yet.</p>
+    {% endif %}
+    <dl class="kv small" style="margin-top: 12px">
+      <dt>Events recorded</dt><dd>{{ counts.events }}</dd>
+      <dt>Newest event</dt><dd>{{ counts.newest_event_ts | moment(today) if counts.newest_event_ts else "none yet" }}</dd>
+    </dl>
+  </section>
+
+  <div class="stack">
+    <section class="card">
+      <div class="status-head">
+        {{ icon("pulse") }}<h2>Model on the PC</h2>
+      </div>
+      <div hx-get="/system/ollama" hx-trigger="load" hx-swap="outerHTML">
+        <p class="card-note">Asking the PC now...</p>
+      </div>
+      <dl class="kv small" style="margin-top: 12px">
+        <dt>Address</dt><dd class="mono">{{ ollama_url }}</dd>
+        <dt>Judging with</dt><dd>{{ judge.model }}{% if judge.prompt %}, prompt {{ judge.prompt }}{% endif %}, thinking {{ "on" if judge.thinking else "off" }}{% if user.is_admin %} · <a href="/settings">change</a>{% endif %}</dd>
+        <dt>Worker last reached it</dt><dd>{{ ollama_ok_ts | age(now) if ollama_ok_ts else "not reported yet" }}</dd>
+        {% if ollama_error %}
+        <dt>Last error</dt><dd><span class="mono">{{ ollama_error }}</span>{% if ollama_error_ts %} <span class="muted">({{ ollama_error_ts | age(now) }})</span>{% endif %}</dd>
+        {% endif %}
+      </dl>
+      {% if ollama_failing %}<p class="alert alert-warn" style="margin-top: 12px" role="status">{{ icon("alert") }}<span>The worker's last attempt to reach the model failed. Events wait in the queue and are judged when the PC is back.</span></p>{% endif %}
+    </section>
+
+    <section class="card">
+      <div class="status-head">
+        {{ icon("list") }}<h2>Judging queue</h2>
+        {% if worker_ts is none %}<span class="chip">Worker not seen yet</span>
+        {% elif worker_stale %}<span class="chip chip-warn">{{ icon("alert") }}Worker quiet</span>
+        {% else %}<span class="chip chip-good">{{ icon("check") }}Worker running</span>{% endif %}
+      </div>
+      <dl class="kv small" style="margin-top: 12px">
+        <dt>Waiting</dt><dd><b>{{ plural(queue.waiting, "event") }}</b>{% if queue.failed > queue.gave_up %}, {{ queue.failed - queue.gave_up }} of them after a failed attempt{% endif %}{% if queue.pending %} · <a href="/events?label=pending">see them</a>{% endif %}</dd>
+        {% if queue.oldest_ts %}<dt>Oldest waiting</dt><dd>{{ queue.oldest_ts | moment(today) }}</dd>{% endif %}
+        {% if queue.gave_up %}<dt>Given up on</dt><dd>{{ plural(queue.gave_up, "event") }} after repeated failed attempts; changing the model or prompt gives them a fresh try</dd>{% endif %}
+        {% if queue_reported is not none and queue_reported != queue.waiting %}<dt>Worker's own count</dt><dd>{{ queue_reported }}</dd>{% endif %}
+        <dt>Worker last ran</dt><dd>{{ worker_ts | age(now) if worker_ts else "not reported yet" }}</dd>
+        <dt>Time per event</dt><dd>{% if latency.n %}{{ '%.1f' | format(latency.median_ms / 1000) }} s typical, {{ '%.1f' | format(latency.p95_ms / 1000) }} s at worst (95th percentile of the last {{ latency.n }}){% else %}no verdicts yet{% endif %}</dd>
+        {% if last_latency_ms is not none %}<dt>Latest</dt><dd>{{ '%.1f' | format(last_latency_ms / 1000) }} s</dd>{% endif %}
+      </dl>
+    </section>
+
+    <section class="card">
+      <div class="status-head">
+        {{ icon("chart") }}<h2>Storage</h2>
+        {% set free_gb = disk.free / 1e9 %}
+        {% if free_gb < 2 %}<span class="chip chip-crit">{{ icon("alert") }}Almost full</span>
+        {% elif free_gb < 5 %}<span class="chip chip-warn">{{ icon("alert") }}Getting full</span>
+        {% else %}<span class="chip chip-good">{{ icon("check") }}Enough room</span>{% endif %}
+      </div>
+      <div class="bar{{ ' is-crit' if free_gb < 2 else (' is-warn' if free_gb < 5 else '') }}" role="img" aria-label="{{ disk_used_pct }}% of the disk is used"><i style="width: {{ disk_used_pct }}%"></i></div>
+      <p class="small">{{ disk.free | filesize }} free of {{ disk.total | filesize }}. The camera stops saving events below 2 GB.</p>
+      <dl class="kv small" style="margin-top: 12px">
+        <dt>Saved frames</dt><dd>{{ events_bytes | filesize if events_bytes is not none else "not reported yet" }}</dd>
+        <dt>Database</dt><dd>{{ db_bytes | filesize if db_bytes is not none else "-" }}</dd>
+        <dt>Labels</dt><dd>{{ counts.blind }} blind, {{ counts.review }} checked, {{ counts.unlabelled }} unlabelled</dd>
+      </dl>
+    </section>
+
+    {% if other_status %}
+    <section class="card">
+      <div class="status-head">{{ icon("info") }}<h2>Other reports</h2></div>
+      <dl class="kv small" style="margin-top: 12px">
+        {% for key, row in other_status.items() %}
+        <dt class="mono">{{ key }}</dt><dd><span class="mono">{{ row.value | truncate(160) }}</span> <span class="muted">({{ row.updated_ts | age(now) }})</span></dd>
+        {% endfor %}
+      </dl>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

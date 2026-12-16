@@ -1,0 +1,2 @@
+{# The unseen count beside the bell; swapped into _alerts_nav.html by HTMX. #}
+{% if n %}<span class="alerts-count">{{ n if n < 100 else "99+" }}<span class="sr-only"> not yet seen</span></span>{% else %}<span class="alerts-count" hidden></span>{% endif %}

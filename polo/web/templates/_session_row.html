@@ -1,0 +1,57 @@
+{% from "_macros.html" import icon, cat_tag, device_tag with context %}
+{# One drinking session. Addressed by its first event: session ids change on every rebuild. #}
+{% set who = hh.cat_name(s.cat_id, "a cat") if hh.show_cats else cat %}
+<div class="row session-row" id="session-e{{ s.event_id }}">
+  <a class="row-thumb" href="/sessions/by-event/{{ s.event_id }}">
+    {% if s.snapshot_url %}<img src="{{ s.snapshot_url }}" alt="Snapshot of this drink" loading="lazy" width="640" height="480">{% endif %}
+  </a>
+  <div class="row-main">
+    <div class="row-title">
+      <a href="/sessions/by-event/{{ s.event_id }}">{{ s.start_ts | clock }}</a>
+      <span>drank for {{ s.duration_s | duration }}</span>
+      {{ cat_tag(s.cat_id) }}
+    </div>
+    <p class="row-meta">
+      {% if s.confirmed %}<span class="chip chip-good">{{ icon("check") }}Confirmed by a person</span>
+      {% else %}<span class="chip">Model's answer, not checked</span>{% endif %}
+      {% if s.n_events > 1 %}<span class="nowrap"> · {{ s.n_events }} clips</span>{% endif %}
+      {{ device_tag(s.device_id) }}
+    </p>
+  </div>
+  <div class="row-actions">
+    <form class="inline-form" method="post" action="/sessions/review" hx-post="/sessions/review"
+          hx-target="closest .session-row" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="event_ids" value="{{ s.event_ids }}">
+      {% if not s.confirmed %}
+      <button class="btn btn-small" type="submit" name="label" value="drinking" title="Yes, {{ who }} was drinking">{{ icon("check") }}Correct</button>
+      {% endif %}
+      <details class="wrong">
+        <summary class="btn btn-small" title="No, this was not a drink">{{ icon("x") }}Wrong</summary>
+        <div class="wrong-options">
+          <span class="small muted">It was really:</span>
+          <button class="btn btn-small" type="submit" name="label" value="sniffing" title="{{ LABEL_HINTS.sniffing }}">Sniffing</button>
+          <button class="btn btn-small" type="submit" name="label" value="other" title="{{ LABEL_HINTS.other }}">Something else</button>
+          <button class="btn btn-small" type="submit" name="label" value="no_cat" title="{{ LABEL_HINTS.no_cat }}">Nothing there</button>
+        </div>
+      </details>
+    </form>
+    {% if hh.show_cats %}
+    {# Whose drink it was. Saying so changes nothing else about the session. #}
+    <form class="inline-form" method="post" action="/sessions/cat" hx-post="/sessions/cat"
+          hx-target="closest .session-row" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="event_ids" value="{{ s.event_ids }}">
+      <details class="wrong">
+        <summary class="btn btn-small{{ ' btn-primary' if s.cat_id is none }}" title="Say which cat this was">{{ icon("paw") }}{{ "Which cat?" if s.cat_id is none else "Other cat" }}</summary>
+        <div class="wrong-options">
+          <span class="small muted">It was:</span>
+          {% for c in hh.all_cats if c.id != s.cat_id and (c.active or not hh.multi) %}
+          <button class="btn btn-small" type="submit" name="cat_id" value="{{ c.id }}">{{ c.name }}</button>
+          {% endfor %}
+        </div>
+      </details>
+    </form>
+    {% endif %}
+  </div>
+</div>

@@ -1,0 +1,21 @@
+{% extends "public.html" %}
+{% block title %}Set up · Polo Water{% endblock %}
+{% block intro %}
+<h1>Welcome to Polo Water</h1>
+<p>Create the first account. It will be the admin, who can add other people later.</p>
+{% endblock %}
+{% block content %}
+<form class="card" method="post" action="/setup">
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label class="field"><span>Username</span>
+    <input class="input" name="username" value="{{ username or '' }}" autocomplete="username"
+           autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus></label>
+  <label class="field"><span>Password</span>
+    <input class="input" type="password" name="password" autocomplete="new-password" minlength="8" required>
+    <small>At least 8 characters.</small></label>
+  <label class="field"><span>Password again</span>
+    <input class="input" type="password" name="confirm" autocomplete="new-password" minlength="8" required></label>
+  <div class="form-actions"><button class="btn btn-primary btn-block" type="submit">Create account</button></div>
+</form>
+{% endblock %}

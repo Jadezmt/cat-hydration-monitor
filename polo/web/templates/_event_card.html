@@ -1,0 +1,105 @@
+{% from "_macros.html" import icon, player, label_choice, state_chip, cat_tag, device_tag, cat_choice with context %}
+{# One event in full: its frames, what the model said, and the person's answer. #}
+<section class="card" id="event-{{ e.id }}">
+  <div class="event-layout">
+    <div>
+      {% if e.frame_list %}
+      {{ player(e.frame_list, span=e.span) }}
+      <details class="disclose">
+        <summary>All {{ e.frame_list | length }} frames</summary>
+        <div class="frames-grid" data-frames-grid>
+          {% for f in e.frame_list %}
+          <button type="button" data-goto="{{ loop.index0 }}" class="{{ 'is-seen' if f.file in e.frames_seen }}"
+                  title="{{ '%.1f' | format(f.t) }} s{{ ' (shown to the model)' if f.file in e.frames_seen }}">
+            <img src="{{ f.src }}" alt="Frame at {{ '%.1f' | format(f.t) }} seconds" loading="lazy" width="640" height="480">
+            <span>{{ '%.1f' | format(f.t) }} s{% if e.frame_verdicts.get(f.file) %} · {{ e.frame_verdicts[f.file] | label_short }}{% endif %}</span>
+          </button>
+          {% endfor %}
+        </div>
+        {% if e.frames_seen %}<p class="card-note">Frames with a blue outline are the ones the model was shown{% if e.frame_verdicts %}, with what it said about each{% endif %}.</p>{% endif %}
+      </details>
+      {% else %}
+      {% if e.pruned %}
+      <p class="muted">The {{ e.n_frames }} frames of this clip were deleted to free space on the Pi. Its times, the model's answer and any label are kept.</p>
+      {% else %}
+      <p class="muted">This event has no frames.</p>
+      {% endif %}
+      {% endif %}
+    </div>
+
+    <div class="stack">
+      <div>
+        <div class="card-head">
+          <h2>{{ e.start_ts | clock(seconds=true) }} <span class="muted small">· {{ e.duration_s | duration }} · {{ e.n_frames }} frames</span></h2>
+          <a href="/events/{{ e.id }}">Event {{ e.id }}</a>
+        </div>
+        {{ state_chip(e) }}
+        {{ device_tag(e.device_id) }}
+      </div>
+
+      <div>
+        <p class="eyebrow">What the model said</p>
+        {% if e.model_label %}
+        <p class="verdict-line"><b>{{ e.model_label | label_name }}</b>
+          {% if e.confidence is not none %}<span class="muted">{{ (e.confidence * 100) | round | int }}% sure</span>{% endif %}</p>
+        {% if e.note %}<p class="quote">{{ e.note }}</p>{% endif %}
+        <dl class="kv small" style="margin-top: 10px">
+          {% if e.model_start_s is not none and e.model_end_s is not none %}
+          <dt>Drinking</dt><dd>from {{ '%.1f' | format(e.model_start_s) }} s to {{ '%.1f' | format(e.model_end_s) }} s</dd>
+          {% endif %}
+          <dt>Model</dt><dd>{{ e.model }}{% if e.prompt_id %}, prompt {{ e.prompt_id }}{% endif %}{{ ", thinking on" if e.thinking }}</dd>
+          <dt>Took</dt><dd>{{ '%.1f' | format(e.latency_ms / 1000) }} s, {{ e.judged_ts | moment(today) }}</dd>
+        </dl>
+        {% elif e.failed_attempts %}
+        <p class="muted">The model has not managed to judge this event yet ({{ plural(e.failed_attempts, "failed attempt") }}). It will be tried again.</p>
+        <p class="mono muted" style="margin-top: 6px">{{ e.last_error.error }}</p>
+        {% else %}
+        <p class="muted">The model has not looked at this event yet.</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <p class="eyebrow" style="margin-bottom: 8px">What it really shows</p>
+        {{ label_choice(e, "card") }}
+        <p class="seg-key">
+          {% if e.model_label %}<span><i></i>the model's answer</span>{% endif %}
+          {% if e.human_label %}<span><b></b>your answer</span>{% endif %}
+        </p>
+        {% if e.human_label %}
+        <p class="card-note">
+          {% if e.label_source == "blind" %}Labelled on the Label page without seeing the model's answer{% else %}Checked next to the model's answer{% endif %}{% if e.label_user %} by {{ e.label_user }}{% endif %}, {{ e.label_ts | moment(today) }}.
+        </p>
+        <form method="post" action="/events/{{ e.id }}/unlabel" hx-post="/events/{{ e.id }}/unlabel"
+              hx-target="#event-{{ e.id }}" hx-swap="outerHTML" style="margin-top: 6px">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="hidden" name="view" value="card">
+          <button class="btn btn-quiet btn-small" type="submit">Remove this answer</button>
+        </form>
+        {% else %}
+        <p class="card-note">Tap the right answer. Tapping the model's own answer confirms it.</p>
+        {% endif %}
+      </div>
+
+      {% if hh.show_cats and e.at_bowl %}
+      {# Which cat: only asked about an event with a cat at the bowl, and only
+         in a household that has, or had, more than one. #}
+      <div>
+        <p class="eyebrow" style="margin-bottom: 8px">Which cat it is</p>
+        {{ cat_choice(e, "card") }}
+        <p class="card-note">
+          {% if e.human_cat_id is not none %}You said it was {{ hh.cat_name(e.human_cat_id) }}.
+            {% if e.model_cat_id is none %}The model had not been able to tell.
+            {% elif e.model_cat_id != e.human_cat_id %}The model had said {{ hh.cat_name(e.model_cat_id) }}.
+            {% elif e.cat_reason %}The model had said the same.{% endif %}
+          {% elif e.model_cat_id is not none and e.cat_reason %}The model's answer. Tap the right cat if it is wrong.
+          {% elif e.model_cat_id is not none %}Recorded when {{ hh.cat_name(e.model_cat_id) }} was the only cat. Tap another cat if that is wrong.
+          {% elif e.cat_not_asked is not none %}The model was not asked which cat this is ({{ e.cat_not_asked }}). Tap the right cat.
+          {% elif e.model_label in ("drinking", "sniffing") %}The model could not tell which cat this is. Tap the right cat.
+          {% else %}The model saw no cat at the bowl here, so it did not say which. Tap the right cat.{% endif %}
+        </p>
+        {% if e.cat_reason %}<p class="quote">{{ e.cat_reason }}</p>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

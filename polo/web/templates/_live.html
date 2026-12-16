@@ -1,0 +1,18 @@
+{# The live banner shown on every page. Owned by the live feature.
+   Empty and hidden until static/live.js hears from /live/stream that the
+   camera is recording something. Who is at the bowl comes with the stream
+   (the cat's name when the household has one cat, otherwise "A cat"): `cat`
+   here may be a phrase such as "Polo and Mochi", which does not fit the
+   sentence. #}
+<div class="live-wrap">
+  <div class="live-banner" id="live-banner" hidden role="status" aria-live="polite"
+       data-live data-stream="/live/stream">
+    <span class="live-pic" data-live-pic hidden><img alt="The bowl right now" width="640" height="480"></span>
+    <span class="live-dot" aria-hidden="true"></span>
+    <span class="live-main">
+      <b><span data-live-text></span><span class="live-time" data-live-time aria-hidden="true"></span></b>
+      <span class="live-sub" data-live-sub></span>
+    </span>
+    <span class="live-tag" aria-hidden="true">Live</span>
+  </div>
+</div>

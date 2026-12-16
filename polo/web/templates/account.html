@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Account</h1><p>Signed in as <b>{{ user.username }}</b>{{ " (admin)" if user.is_admin }}.</p></div></div>
+<div class="stack narrow">
+  {% if notice %}<p class="form-ok" role="status">{{ notice }}</p>{% endif %}
+  <form class="card" method="post" action="/account/password">
+    <fieldset>
+      <legend>Change password</legend>
+      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+      <label class="field"><span>Current password</span>
+        <input class="input" type="password" name="current" autocomplete="current-password" required></label>
+      <label class="field"><span>New password</span>
+        <input class="input" type="password" name="password" autocomplete="new-password" minlength="8" required>
+        <small>At least 8 characters. Your other devices will be signed out.</small></label>
+      <label class="field"><span>New password again</span>
+        <input class="input" type="password" name="confirm" autocomplete="new-password" minlength="8" required></label>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Change password</button></div>
+    </fieldset>
+  </form>
+
+  <section class="card">
+    <h2>Where you are signed in</h2>
+    <div>
+      {% for d in devices %}
+      <div class="user-row">
+        <div class="who"><b>{{ d.name }}</b>{% if d.current %} <span class="chip chip-accent">This device</span>{% endif %}
+          <small>Signed in {{ d.created_ts | moment }}{% if d.ip %} from {{ d.ip }}{% endif %} · active {{ d.last_seen_ts | age(now) }}</small></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="form-actions">
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="btn" type="submit">Sign out</button>
+      </form>
+      <form method="post" action="/logout-all">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="btn btn-danger" type="submit">Sign out everywhere</button>
+      </form>
+    </div>
+    <p class="card-note">A sign-in lasts 30 days. "Sign out everywhere" ends it on every device, this one included.</p>
+  </section>
+</div>
+{% endblock %}

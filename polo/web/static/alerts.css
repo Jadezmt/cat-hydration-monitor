@@ -1,0 +1,50 @@
+/* Styles for alerts. Owned by the alerts feature. Loaded on every page (the
+   bell in the header), so it stays small. Colours are app.css's roles. */
+
+/* --- the bell in the header ------------------------------------------------ */
+
+.alerts-link {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 8px; color: var(--ink-2); flex: none;
+}
+.alerts-link:hover { background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.alerts-link[aria-current="page"] { color: var(--ink); background: var(--surface); box-shadow: var(--shadow); }
+.alerts-link svg { width: 22px; height: 22px; }
+.alerts-count {
+  position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--crit); color: #fff; font-size: 11.5px; font-weight: 700;
+  line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* --- the list ---------------------------------------------------------------- */
+
+.arow { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 14px 14px 14px 12px; border-left: 4px solid transparent; }
+.arow + .arow { border-top: 1px solid var(--line); }
+.arow.is-new { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); }
+.arow-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); }
+.arow-icon svg { width: 20px; height: 20px; }
+.arow.tone-crit .arow-icon { background: var(--crit-soft); color: var(--crit-ink); }
+.arow.tone-warn .arow-icon { background: var(--warn-soft); color: var(--warn-ink); }
+.arow.tone-info .arow-icon { background: var(--accent-soft); color: var(--accent-ink); }
+.arow-main { min-width: 0; }
+.arow h3 { font-size: 16px; font-weight: 650; line-height: 1.35; margin: 0; }
+.arow h3 .chip { vertical-align: 1px; margin-left: 4px; }
+.arow-body { color: var(--ink); font-size: 15px; margin-top: 3px; white-space: pre-line; overflow-wrap: anywhere; }
+.arow-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--ink-2); font-size: 13.5px; margin-top: 6px; }
+.arow-meta span:first-child { font-variant-numeric: tabular-nums; }
+.arow-delivery.is-sent { color: var(--good-ink); }
+.arow-delivery.is-failed, .arow-delivery.is-trying { color: var(--warn-ink); }
+.arow-error { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 13.5px; color: var(--warn-ink); background: var(--warn-soft); border-radius: 8px; padding: 6px 9px; overflow-wrap: anywhere; }
+.arow-error svg { width: 16px; height: 16px; margin-top: 2px; }
+
+.rules { display: grid; gap: 10px; }
+.rules dt { font-weight: 600; font-size: 15px; }
+.rules dd { color: var(--ink-2); font-size: 14.5px; }
+.rules .is-off dt { color: var(--ink-2); font-weight: 500; }
+
+/* --- delivery settings ------------------------------------------------------- */
+
+legend .chip { margin-left: 6px; vertical-align: 2px; font-weight: 600; }
+.time-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 320px; margin-top: 14px; }
+.time-row .field + .field { margin-top: 0; }
+.alerts-form .check input { flex: none; }
