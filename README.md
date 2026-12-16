@@ -1,8 +1,8 @@
-# polo-water
+# Cat Hydration Monitor
 
-[![tests](https://github.com/Jadezmt/polo-water/actions/workflows/tests.yml/badge.svg)](https://github.com/Jadezmt/polo-water/actions/workflows/tests.yml)
+[![tests](https://github.com/Jadezmt/cat-hydration-monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Jadezmt/cat-hydration-monitor/actions/workflows/tests.yml)
 
-A camera at the water bowl that tells me how much my cat Polo drinks. A Raspberry Pi records every visit to the bowl, a small vision-language model running on a PC at home decides whether the cat drank, and a website on the Pi shows today's drinking against a normal day, sends an email when something looks wrong, and prints a weekly report.
+A camera at the water bowl that tells me how much my cat Polo drinks (the site calls itself Polo Water). A Raspberry Pi records every visit to the bowl, a small vision-language model running on a PC at home decides whether the cat drank, and a website on the Pi shows today's drinking against a normal day, sends an email when something looks wrong, and prints a weekly report.
 
 Everything runs on the home network. No video leaves the house, no model was trained, and no hosted API is used.
 
