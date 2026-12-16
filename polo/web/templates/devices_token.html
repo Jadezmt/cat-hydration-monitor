@@ -1,0 +1,42 @@
+{# The one time a camera's token is on screen: right after it was made.
+   new_token: {"device": row, "token": text, "fresh": added just now (not regenerated)} #}
+{% set t = new_token %}
+<section class="card token-card" role="status" aria-label="Token for {{ t.device.name }}">
+  <div class="status-head">
+    {{ icon("check") }}<h2>{{ "Added" if t.fresh else "New token for" }} {{ t.device.name }}</h2>
+  </div>
+  <p class="alert alert-warn token-warning">{{ icon("alert") }}<span><strong>Copy the token now.</strong> It is not stored here and cannot be shown again. If it gets lost, make a new one under Manage.{% if not t.fresh %} The camera's old token no longer works.{% endif %}</span></p>
+
+  <div class="copy-row">
+    <code class="mono code" id="token-value">{{ t.token }}</code>
+    <button type="button" class="btn btn-small" data-copy="#token-value">Copy</button>
+  </div>
+
+  <h3>On the camera's Pi</h3>
+  <ol class="steps">
+    {% if t.fresh %}
+    <li>Copy <span class="mono">pi/capture.py</span> and <span class="mono">pi/uploader.py</span> to <span class="mono">~/polo-water/pi/</span> and start <span class="mono">capture.py</span> the way it runs on this Pi. It needs Python 3 with Pillow, and GStreamer.</li>
+    {% endif %}
+    <li>Save the token where only you can read it:
+      <div class="copy-row">
+        <pre class="mono code" id="token-save">( umask 077; printf '%s\n' '{{ t.token }}' > ~/.polo-token )</pre>
+        <button type="button" class="btn btn-small" data-copy="#token-save">Copy</button>
+      </div>
+    </li>
+    <li>{{ "Start the uploader" if t.fresh else "Restart the uploader, or start it" }}:
+      <div class="copy-row">
+        <pre class="mono code" id="token-run">python3 ~/polo-water/pi/uploader.py --hub {{ hub_url }} --token-file ~/.polo-token</pre>
+        <button type="button" class="btn btn-small" data-copy="#token-run">Copy</button>
+      </div>
+      <small>It prints nothing when all is well; this page shows the camera as Working within a minute. If <span class="mono">{{ hub_url }}</span> is not the address the other Pi reaches this one at, replace it.</small>
+    </li>
+    {% if t.fresh %}
+    <li>To keep it running, add this line with <span class="mono">crontab -e</span>:
+      <div class="copy-row">
+        <pre class="mono code" id="token-cron">*/5 * * * * flock -n /tmp/polo-uploader.lock python3 $HOME/polo-water/pi/uploader.py --hub {{ hub_url }} --token-file $HOME/.polo-token</pre>
+        <button type="button" class="btn btn-small" data-copy="#token-cron">Copy</button>
+      </div>
+    </li>
+    {% endif %}
+  </ol>
+</section>

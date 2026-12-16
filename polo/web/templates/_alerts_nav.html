@@ -1,0 +1,10 @@
+{# The alerts link in the header, with its unseen count. Owned by the alerts feature.
+   The count is fetched after the page has loaded (one small read; nothing is
+   written), so no page has to know about alerts to show it. #}
+{% if user is defined and user %}
+<a class="alerts-link" href="/alerts" title="Alerts"{% if path == "/alerts" or path.startswith("/alerts/") %} aria-current="page"{% endif %}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
+  <span class="sr-only">Alerts</span>
+  <span class="alerts-count" hx-get="/alerts/unseen" hx-trigger="load" hx-swap="outerHTML" hidden></span>
+</a>
+{% endif %}

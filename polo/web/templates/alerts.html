@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Alerts{% endblock %}
+{% macro kind_icon(kind) %}
+{%- if kind in ("low_intake", "long_gap") %}{{ icon("drop") }}
+{%- elif kind == "camera_quiet" %}{{ icon("camera") }}
+{%- elif kind == "judging_stopped" %}{{ icon("pulse") }}
+{%- elif kind == "weekly_report" %}{{ icon("chart") }}
+{%- else %}{{ icon("info") }}{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Alerts</h1><p>What Polo Water has warned about, newest first.</p></div>
+  {% if user.is_admin %}<a class="btn" href="/alerts/settings">{{ icon("gear") }}Delivery settings</a>{% endif %}
+</div>
+
+<div class="stack">
+  {% if not paged %}
+  {% if delivery.email %}
+  <p class="statusline">
+    <span><i class="dot dot-good"></i>Alerts are also sent by email</span>
+    <span>{% if delivery.quiet %}Quiet hours {{ delivery.quiet[0] }} to {{ delivery.quiet[1] }}{% else %}No quiet hours{% endif %}</span>
+  </p>
+  {% else %}
+  <div class="alert alert-info" role="status">
+    {{ icon("info") }}
+    <div><strong>Alerts are only shown on this site so far</strong>
+      <p>{% if user.is_admin %}To get them on your phone as well, <a href="/alerts/settings">set up email delivery</a>.{% else %}An admin can set up email delivery so that they also reach a phone.{% endif %}</p></div>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if not days %}
+  <section class="card empty">
+    {{ icon("check") }}
+    <h2>No alerts{{ " further back" if paged else " so far" }}</h2>
+    {% if not paged %}<p>When {{ cat }} drinks much less than usual, goes a long time without a drink, or a camera stops, it is listed here.</p>{% endif %}
+  </section>
+  {% else %}
+  <div>
+    {% for day in days %}
+    <div class="day-head"><h2>{{ day.date | day_name(today, long=True) }}</h2>
+      {% if loop.first and n_new %}<span>{{ plural(n_new, "new alert") }}</span>{% endif %}</div>
+    <div class="rows">
+      {% for a in day.alerts %}
+      <article class="arow tone-{{ a.tone }}{{ ' is-new' if a.seen_ts is none }}" id="alert-{{ a.id }}">
+        <div class="arow-icon">{{ kind_icon(a.kind) }}</div>
+        <div class="arow-main">
+          <h3>{{ a.title }}{% if a.seen_ts is none %} <span class="chip chip-accent">New</span>{% endif %}{% if a.urgent %} <span class="chip chip-crit">Urgent</span>{% endif %}</h3>
+          <p class="arow-body">{{ a.body }}</p>
+          <p class="arow-meta">
+            <span>{{ a.created_ts | clock }}</span>
+            <span>{{ a.kind_name }}{% if a.cat_name and hh is defined and hh.multi %} · {{ a.cat_name }}{% endif %}</span>
+            <span class="arow-delivery is-{{ a.delivery.state }}">{{ a.delivery.text }}</span>
+            {% if a.kind == "weekly_report" %}<a href="{{ a.link }}">Open the report</a>
+            {% elif a.kind in ("low_intake", "long_gap") %}<a href="{{ a.link }}">See today</a>
+            {% elif a.kind in ("camera_quiet", "judging_stopped") %}<a href="{{ a.link }}">System page</a>{% endif %}
+          </p>
+          {% if a.delivery.error %}<p class="arow-error">{{ icon("alert") }}<span>{{ a.delivery.error }}</span></p>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    {% if cursor %}<p class="more-row"><a class="btn" href="/alerts?before={{ cursor }}">Older alerts</a></p>{% endif %}
+    {% if paged %}<p class="more-row"><a class="btn btn-quiet" href="/alerts">Back to the newest</a></p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if not paged %}
+  <section class="card">
+    <div class="card-head"><h2>What raises an alert</h2>{% if user.is_admin %}<a href="/alerts/settings">Change</a>{% endif %}</div>
+    <dl class="rules">
+      {% for r in rules %}
+      <div{% if r.off %} class="is-off"{% endif %}><dt>{{ r.name }}</dt><dd>{{ r.text }}</dd></div>
+      {% endfor %}
+    </dl>
+    <p class="card-note">{% if delivery.quiet %}Between {{ delivery.quiet[0] }} and {{ delivery.quiet[1] }} nothing is sent{{ ", except a gap at twice the limit" if delivery.urgent_through }}. The drinking alerts are checked again in the morning, so a message is never about last night's numbers.{% else %}No quiet hours are set, so a message can arrive at any time.{% endif %} Alerts stay on this page whether or not they could be sent.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

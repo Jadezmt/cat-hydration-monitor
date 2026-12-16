@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, cat_avatar with context %}
+{% block title %}Cats{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Cats</h1>
+    <p>{% if hh.multi %}The cats that share the water. The site keeps their drinks apart.{% else %}The cat this site watches. Add another and the site keeps their drinks apart.{% endif %}</p></div>
+</div>
+<div class="stack narrow">
+  {% if notice %}<p class="form-ok" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% if hh.multi %}
+  <section class="card">
+    <h2>How the cats are told apart</h2>
+    <p class="muted" style="margin-top: 6px">When the model sees a cat at the bowl it is asked a second question: which cat is this? It compares the camera's frames with the words for each cat below, and when the cat fits none of them, or more than one, it does not guess. Such drinks are kept as <a href="/sessions?cat=none">not identified</a>{% if unknown_week %} ({{ unknown_week }} in the last 7 days){% endif %} until someone says whose they were. What counts is a clear description of what differs, coat colour and pattern above all. A photo works through words too: the model describes it once and goes by that description when you have not written one.</p>
+  </section>
+  {% endif %}
+
+  {% for c in cats %}
+  <section class="card cat-row{{ ' is-inactive' if not c.active }}" id="cat-{{ c.id }}">
+    <div class="cat-row-head">
+      {{ cat_avatar(c, large=true) }}
+      <div class="who">
+        <h2>{{ c.name }}{% if not c.active %} <span class="chip">No longer here</span>{% endif %}</h2>
+        <p class="muted small">{% if c.week_count %}{{ plural(c.week_count, "drink") }} in the last 7 days, the latest {{ c.last_start_ts | moment(today) }}{% else %}No drinks in the last 7 days{% endif %}{% if hh.show_cats %} · <a href="/sessions?cat={{ c.id }}">Sessions</a> · <a href="/analytics?cat={{ c.id }}">Analytics</a>{% endif %}</p>
+      </div>
+    </div>
+    {% if c.description %}<p class="quote">{{ c.description }}</p>
+    {% elif c.photo_words %}<p class="quote">{{ c.photo_words }}<small class="quote-by">The model's own words for the photo. It recognises {{ c.name }} by them; write a description to replace them.</small></p>{% endif %}
+    {% if c.unrecognisable and c.photo %}
+    <p class="alert alert-warn" role="note">{{ icon("info") }}<span>The photo of {{ c.name }} has not been put into words yet, and the model cannot recognise a cat by a photo alone. It will try again when a cat next comes to the bowl.{% if user.is_admin %} A description below works at once.{% endif %}</span></p>
+    {% elif c.unrecognisable %}
+    <p class="alert alert-warn" role="note">{{ icon("info") }}<span>{{ c.name }} has no description and no photo, so the model cannot recognise {{ c.name }}.{% if user.is_admin %} Add one below.{% else %} An admin can add them.{% endif %}</span></p>
+    {% endif %}
+
+    {% if user.is_admin %}
+    <details class="disclose"{% if c.unrecognisable %} open{% endif %}>
+      <summary>Name and description</summary>
+      <form method="post" action="/cats/{{ c.id }}" style="margin-top: 12px">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <label class="field"><span>Name</span>
+          <input class="input" name="name" value="{{ c.name }}" maxlength="{{ name_max }}" required></label>
+        <label class="field"><span>How to recognise {{ c.name }}</span>
+          <textarea class="input" name="description" rows="3" maxlength="{{ description_max }}" placeholder="For example: solid grey shorthair, no white, yellow eyes">{{ c.description }}</textarea>
+          <small>Given to the model word for word. Say what tells this cat from the others when seen from above: colour, pattern, size, a collar.</small></label>
+        <div class="form-actions"><button class="btn btn-small btn-primary" type="submit">Save</button></div>
+      </form>
+    </details>
+    <details class="disclose">
+      <summary>Reference photo</summary>
+      <form method="post" action="/cats/{{ c.id }}/photo" enctype="multipart/form-data" style="margin-top: 12px">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        {% if c.photo_url %}<img class="cat-photo" src="{{ c.photo_url }}" alt="Reference photo of {{ c.name }}" loading="lazy">{% endif %}
+        <label class="field"><span>{{ "Replace the photo" if c.photo_url else "Upload a photo" }}</span>
+          <input class="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
+          <small>The model describes the photo once, in a sentence, and recognises {{ c.name }} by that sentence when there is no description above. A clear photo of the whole cat in good light works best. It is shrunk to {{ photo_max }} pixels and kept on the Pi only.</small></label>
+        <div class="form-actions"><button class="btn btn-small btn-primary" type="submit">Upload</button></div>
+      </form>
+      {% if c.photo_url %}
+      <form method="post" action="/cats/{{ c.id }}/photo/remove" style="margin-top: 8px">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="btn btn-small btn-quiet" type="submit">Remove the photo</button>
+      </form>
+      {% endif %}
+    </details>
+    {% if (c.active and hh.cats | length > 1) or not c.active %}
+    <div class="form-actions">
+      {% if c.active %}
+      <form method="post" action="/cats/{{ c.id }}/remove" data-confirm="Remove {{ c.name }} from the household? Drinks already recorded keep the name; new drinks will no longer be matched to {{ c.name }}.">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="btn btn-small btn-danger" type="submit">Remove from the household</button>
+      </form>
+      {% else %}
+      <form method="post" action="/cats/{{ c.id }}/restore">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="btn btn-small" type="submit">Back in the household</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  {% if user.is_admin and can_add %}
+  <form class="card" method="post" action="/cats">
+    <fieldset>
+      <legend>Add a cat</legend>
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label class="field"><span>Name</span>
+        <input class="input" name="name" value="{{ new.name if new else '' }}" maxlength="{{ name_max }}" required></label>
+      <label class="field"><span>How to recognise this cat</span>
+        <textarea class="input" name="description" rows="3" maxlength="{{ description_max }}" placeholder="For example: orange tabby with white paws, larger than the others">{{ new.description if new else '' }}</textarea>
+        <small>You can add a photo after saving.{% if not hh.multi %} From then on the model is asked which cat it is each time one is at the bowl, which takes a few seconds more per event. Drinks recorded so far stay with {{ cat }}.{% endif %}</small></label>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Add cat</button></div>
+    </fieldset>
+  </form>
+  {% elif user.is_admin %}
+  <p class="muted small">The household can have at most {{ max_cats }} cats.</p>
+  {% else %}
+  <p class="muted small">Only an admin can add or change cats.</p>
+  {% endif %}
+</div>
+{% endblock %}

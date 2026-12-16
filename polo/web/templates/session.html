@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, cat_tag, device_tag with context %}
+{% block title %}Drink at {{ s.start_ts | clock }}{% endblock %}
+{% block head %}<script src="{{ static_url('player.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="small"><a href="/sessions">Sessions</a></p>
+    <h1>{{ s.start_ts | day_name(today, long=true) }}, {{ s.start_ts | clock }}</h1>
+    <p>Drank for {{ s.duration_s | duration }}, from {{ s.start_ts | clock(seconds=true) }} to {{ s.end_ts | clock(seconds=true) }}{% if s.n_events > 1 %}, recorded as {{ s.n_events }} clips with pauses between them{% endif %}.</p>
+    {% if hh.show_cats or hh.multi_device %}<p class="tags">{{ cat_tag(s.cat_id) }}{{ device_tag(s.device_id) }}</p>{% endif %}
+  </div>
+</div>
+<div class="stack">
+  {% for e in s.events %}
+  {% include "_event_card.html" %}
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, cat_tag with context %}
+{% block title %}Analytics{% endblock %}
+{% block head %}
+{% if not empty %}
+<script src="{{ static_url('vendor/chart.umd.js') }}" defer></script>
+<script src="{{ static_url('charts.js') }}" defer></script>
+{% endif %}
+{% endblock %}
+{% macro chart(id, title, sub, short=false) %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  <p class="chart-sub">{{ sub }}</p>
+  <div class="chart-box{{ ' is-short' if short }}"><canvas id="{{ id }}" role="img" aria-label="{{ title }}. The same numbers are in the table below."></canvas></div>
+  <details class="table-view"><summary>Show as a table</summary><div class="table-scroll" data-table-for="{{ id }}"></div></details>
+  {{ caller() if caller }}
+</section>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Analytics</h1>
+    {% if not empty %}<p>{{ first | date_short }} to {{ last | date_short }}, {{ plural(summary.days, "day") }}{% if cat_value %}, {{ "drinks nobody could match to a cat" if cat_value == "none" else hh.cat_name(f_cat) ~ " alone" }}{% endif %}.</p>{% endif %}
+  </div>
+  {% if hh.show_cats %}
+  <div class="filters filters-head">
+    <div class="filter-group" role="group" aria-label="Which cat">
+      <a class="pill" href="/analytics?days={{ days }}"{% if not cat_value %} aria-current="true"{% endif %}>All cats</a>
+      {% for c in hh.all_cats %}
+      <a class="pill" href="/analytics?days={{ days }}&cat={{ c.id }}"{% if cat_value == c.id | string %} aria-current="true"{% endif %}>{{ c.name }}</a>
+      {% endfor %}
+      <a class="pill" href="/analytics?days={{ days }}&cat=none"{% if cat_value == "none" %} aria-current="true"{% endif %}>Not identified</a>
+    </div>
+    <div class="filter-group" role="group" aria-label="Time range">
+      {% for n in ranges %}
+      <a class="pill" href="/analytics?days={{ n }}{{ '&cat=' ~ cat_value if cat_value }}"{% if days == n %} aria-current="true"{% endif %}>{{ n }} days</a>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="filter-group" role="group" aria-label="Time range">
+    {% for n in ranges %}
+    <a class="pill" href="/analytics?days={{ n }}"{% if days == n %} aria-current="true"{% endif %}>{{ n }} days</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{% if empty %}
+<section class="card empty">
+  {{ icon("chart") }}
+  <h2>No data yet</h2>
+  <p>Trends appear here once the camera has recorded {{ cat }} at the bowl for a few days.</p>
+</section>
+{% else %}
+<script type="application/json" id="chart-data">{{ charts | tojson }}</script>
+<div class="stack">
+  <dl class="tiles">
+    <div class="tile"><dt>Drinks per day</dt><dd>{{ summary.drinks_per_day | number }}<small>average of {{ plural(summary.whole_days, "full day") }}</small></dd></div>
+    <div class="tile"><dt>Drinking time per day</dt><dd>{{ summary.seconds_per_day | duration }}<small>average of {{ plural(summary.whole_days, "full day") }}</small></dd></div>
+    <div class="tile"><dt>Typical drink</dt><dd>{{ summary.median_s | duration }}<small>median length of {{ summary.total_drinks }} drinks</small></dd></div>
+    <div class="tile"><dt>Longest gap between drinks</dt>
+      {% if summary.longest_gap %}<dd>{{ summary.longest_gap.gap_s | duration }}<small>{{ summary.longest_gap.from_ts | moment(today) }} to {{ summary.longest_gap.to_ts | moment(today) }}</small></dd>
+      {% else %}<dd>-<small>needs at least two drinks</small></dd>{% endif %}
+    </div>
+  </dl>
+
+  {% if by_cat %}
+  <section class="card">
+    <h2>Cat by cat</h2>
+    <p class="chart-sub">Who drank how much in this period. Averages are per full day. Choose a cat for all of its charts.</p>
+    <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>Cat</th><th>Drinks per day</th><th>Drinking time per day</th><th>Typical drink</th><th>Drinks</th><th>Share</th><th>Last drink</th></tr></thead>
+        <tbody>
+          {% for row in by_cat %}
+          <tr>
+            <td><a class="plain" href="/analytics?days={{ days }}&cat={{ row.value }}">{{ cat_tag(row.cat_id) }}</a></td>
+            <td>{{ row.drinks_per_day | number }}</td>
+            <td>{{ row.seconds_per_day | duration }}</td>
+            <td>{{ row.median_s | duration }}</td>
+            <td>{{ row.count }}</td>
+            <td>{{ row.share_pct | percent }}</td>
+            <td>{{ row.last_start_ts | moment(today) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if by_cat | selectattr("cat_id", "none") | list %}
+    <p class="card-note">"Cat not identified" are drinks the model could not match to a cat. <a href="/sessions?cat=none">Say whose they were</a> and they move to that cat.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% set split = "One colour per cat. " if charts.daily.by_cat else "" %}
+  {% set partial = "Today is still in progress." if charts.daily.by_cat else "Today is still in progress (lighter bar)." %}
+  <div class="grid-2">
+    {% call chart("chart-daily-count", "Drinks per day", split ~ partial) %}{% endcall %}
+    {% call chart("chart-daily-minutes", "Drinking time per day", "Minutes spent drinking. " ~ split ~ partial) %}{% endcall %}
+  </div>
+
+  <div class="grid-2">
+    {% call chart("chart-hours", "When in the day", ("Busiest: " ~ summary.busiest ~ ".") if summary.busiest else "Drinks by the hour they started in.") %}{% endcall %}
+    <section class="card">
+      <h2>Day by hour</h2>
+      <p class="chart-sub">Each square is one hour; darker means more drinks.{% if heat.days | length < summary.days %} Last {{ heat.days | length }} days.{% endif %}</p>
+      <div class="heat-wrap">
+        <div class="heat" role="img" aria-label="Drinks for each day and hour. Hover or long-press a square for its count.">
+          <span></span>
+          {% for h in range(24) %}<span class="h-hour">{{ "%02d" | format(h) if h % 6 == 0 }}</span>{% endfor %}
+          {% for row in heat.rows %}
+          <span class="h-day">{{ row.date.strftime("%a") }} {{ row.date.day }}</span>
+          {% for c in row.cells %}<span class="h-cell{{ ' s' ~ c.step if c.step }}" title="{{ row.date | date_short }}, {{ '%02d' | format(loop.index0) }}:00: {{ plural(c.n, 'drink') }}"></span>{% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+      <p class="heat-scale">0 <i></i><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i> {{ heat.max }} in one hour</p>
+    </section>
+  </div>
+
+  <div class="grid-2">
+    {% call chart("chart-durations", "How long a drink lasts", "Number of drinks by length.") %}{% endcall %}
+    {% call chart("chart-gaps", "Longest gap each day", ("The longest stretch without a drink that ended that day, in hours (the night usually). Typical: " ~ (summary.typical_gap_s | duration) ~ ".") if summary.typical_gap_s is not none else "The longest stretch without a drink that ended that day, in hours.") %}{% endcall %}
+  </div>
+
+  <section class="card">
+    <h2>Visits to the bowl without drinking</h2>
+    {% if visits.visits %}
+    <p class="chart-sub">Of {{ plural(visits.visits, "visit") }} to the bowl, {{ (hh.cat_name(f_cat) if f_cat else "the cat") if cat_value else ("a cat" if hh.multi else cat) }} left without drinking {{ visits.no_drink }} {{ "time" if visits.no_drink == 1 else "times" }} ({{ visits.no_drink_pct | percent }}).</p>
+    <div class="segbar" role="img" aria-label="{{ visits.drank }} visits with a drink, {{ visits.no_drink }} without">
+      {% if visits.drank %}<div style="flex: {{ visits.drank }}" title="Drank: {{ visits.drank }} visits">{{ (100 - visits.no_drink_pct) | percent }}</div>{% endif %}
+      {% if visits.no_drink %}<div class="k-2" style="flex: {{ visits.no_drink }}" title="Left without drinking: {{ visits.no_drink }} visits">{{ visits.no_drink_pct | percent if visits.no_drink_pct >= 8 }}</div>{% endif %}
+    </div>
+    <p class="legend"><span><i></i>Drank ({{ visits.drank }})</span><span><i class="k-2"></i>Left without drinking ({{ visits.no_drink }})</span></p>
+    <div class="chart-box is-short"><canvas id="chart-visits" role="img" aria-label="Visits per day, with and without a drink. The same numbers are in the table below."></canvas></div>
+    <details class="table-view"><summary>Show as a table</summary><div class="table-scroll" data-table-for="chart-visits"></div></details>
+    <p class="card-note">A visit is one trip to the bowl; sniffing and then drinking counts as a visit with a drink.</p>
+    {% else %}
+    <p class="chart-sub">No visits to the bowl in this period.</p>
+    {% endif %}
+  </section>
+
+  <div class="page-head" style="margin: 28px 0 0"><div><h1 style="font-size: 20px">How the model is doing</h1><p>Based on the events a person has checked or labelled{% if cat_value %}, for all cats{% endif %}.</p></div></div>
+  <dl class="tiles">
+    <div class="tile"><dt>Events judged</dt><dd>{{ model.judged }}</dd></div>
+    <div class="tile"><dt>Checked by a person</dt><dd>{{ model.checked }}<small>{{ (100 * model.checked / model.judged) | percent if model.judged else "-" }} of judged events</small></dd></div>
+    <div class="tile"><dt>Model was right</dt><dd>{{ model.agree_pct | percent }}<small>{% if model.checked %}{{ model.agreed }} of {{ model.checked }} checked{% else %}nothing checked yet{% endif %}</small></dd></div>
+    <div class="tile"><dt>Corrected by you</dt><dd>{{ model.corrected }}<small>{% if model.checked %}{{ (100 * model.corrected / model.checked) | percent }} of checked events{% else %}nothing checked yet{% endif %}</small></dd></div>
+  </dl>
+  {% if cat_metrics and (cat_metrics.asked or cat_metrics.not_asked) %}
+  <section class="card">
+    <h2>Telling the cats apart</h2>
+    <p class="chart-sub">Events with a cat at the bowl since the household has more than one cat{% if cat_value %} (all cats){% endif %}.</p>
+    <dl class="tiles tiles-inner">
+      <div class="tile"><dt>Model named a cat</dt><dd>{{ cat_metrics.named }}<small>of {{ plural(cat_metrics.asked, "event") }} it was asked about</small></dd></div>
+      <div class="tile"><dt>Model could not tell</dt><dd>{{ cat_metrics.unknown }}{% if cat_metrics.not_asked %}<small>and {{ cat_metrics.not_asked }} it could not be asked about</small>{% endif %}</dd></div>
+      <div class="tile"><dt>Put right by a person</dt><dd>{{ cat_metrics.corrected }}<small>{% if cat_metrics.agreed %}and {{ cat_metrics.agreed }} where a person named the same cat as the model{% else %}events where someone named another cat than the model, or named one when it could not tell{% endif %}</small></dd></div>
+    </dl>
+    <p class="card-note">Confirming a drink does not confirm its cat, so there is no "percent right" here: people mostly name a cat when the model was wrong.</p>
+  </section>
+  {% endif %}
+  <div class="grid-2">
+    {% call chart("chart-confidence", "How sure the model was", "Events by the model's confidence, split by what you said about them.") %}
+    {% if model.no_confidence %}<p class="card-note">{{ plural(model.no_confidence, "verdict") }} came without a confidence and {{ "is" if model.no_confidence == 1 else "are" }} not shown.</p>{% endif %}
+    {% endcall %}
+    <section class="card">
+      <h2>Where it goes wrong</h2>
+      <p class="chart-sub">Checked events: the model's answer (rows) against yours (columns).</p>
+      {% if model.checked %}
+      <div class="table-scroll">
+        <table class="data">
+          <thead><tr><th>Model said</th>{% for h in labels %}<th>{{ h | label_short }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for m in labels %}
+            <tr><td>{{ m | label_short }}</td>{% for h in labels %}<td class="{{ 'is-diag' if m == h }}">{{ model.matrix[m][h] or "·" }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="card-note">Bold numbers on the diagonal are the ones it got right.</p>
+      {% else %}
+      <p class="muted" style="margin-top: 12px">Nothing has been checked in this period. Use <a href="/sessions">Sessions</a>, <a href="/events">Events</a> or <a href="/label">Label</a> to check some.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

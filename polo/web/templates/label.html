@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Label{% endblock %}
+{% block head %}
+<script src="{{ static_url('player.js') }}" defer></script>
+<script src="{{ static_url('label.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Label</h1><p>Say what each clip shows, before seeing what the model thought. These answers are what the models are scored against.</p></div>
+</div>
+{% include "_label_card.html" %}
+{% endblock %}

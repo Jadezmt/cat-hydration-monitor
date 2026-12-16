@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+.pytest_cache/
+.DS_Store
+.env
+*.db
+*.db-wal
+*.db-shm
+# Frames pulled from the Pi show the inside of a home: never commit them.
+data_pi/

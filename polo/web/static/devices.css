@@ -1,0 +1,32 @@
+/* The Cameras page. Everything else it uses comes from app.css. */
+
+.camera.is-off { opacity: .75; }
+.camera .card-note:first-of-type { margin-top: 6px; }
+.camera-alert { margin-top: 12px; }
+.camera-alert span { font-size: 15px; }
+.camera-facts { margin-top: 14px; }
+
+.camera-manage { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.camera-manage > summary { cursor: pointer; color: var(--accent-ink); font-size: 14px; font-weight: 550; list-style: none; display: inline-block; }
+.camera-manage > summary::-webkit-details-marker { display: none; }
+.camera-manage[open] > summary { margin-bottom: 12px; }
+.camera-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+.camera-add { margin-top: 16px; }
+.camera-add-note { margin: 0 0 14px; }
+
+.token-card { margin-bottom: 16px; border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.token-card .status-head > svg { color: var(--good-ink); }
+.token-card h3 { font-size: 15px; font-weight: 650; margin-top: 18px; }
+.token-warning { margin-top: 12px; }
+.token-warning strong { display: inline; }
+.copy-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.copy-row .code { flex: 1; min-width: 0; }
+.copy-row .btn { flex: none; }
+.code {
+  display: block; margin: 0; padding: 9px 12px; border-radius: 10px; background: var(--surface-2);
+  border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all;
+}
+.steps { margin: 10px 0 0; padding-left: 22px; list-style: decimal; }
+.steps li { margin-top: 12px; font-size: 15px; }
+.steps li small { display: block; color: var(--ink-2); font-size: 13.5px; margin-top: 6px; line-height: 1.4; }

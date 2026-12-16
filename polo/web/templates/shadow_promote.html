@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Switch model{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ static_url('shadow.css') }}">{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Switch to the candidate?</h1><p>This changes what judges every new event.</p></div></div>
+<div class="stack narrow">
+  {% if blockers %}
+  <div class="alert alert-warn" role="alert">{{ icon("alert") }}<div><strong>Not possible right now</strong>{% for b in blockers %}<p>{{ b }}</p>{% endfor %}</div></div>
+  <p><a class="btn" href="/shadow">Back to the trial</a></p>
+  {% else %}
+  {% if errors %}<div class="form-error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+
+  <section class="card">
+    <div class="card-head"><h2>What changes</h2></div>
+    <dl class="kv">
+      <dt>In use now</dt><dd>{{ production.model }} · prompt {{ production.prompt }} · thinking {{ "on" if production.thinking else "off" }}</dd>
+      <dt>After the switch</dt><dd><b>{{ candidate.model }}</b> · prompt {{ candidate.prompt_id }} · thinking {{ "on" if candidate.thinking else "off" }}</dd>
+    </dl>
+    <p class="card-note">New events are judged by the candidate from the next one on. Events already judged keep their verdict, so {{ cat }}'s history does not change. The trial stops. To go back later, choose the old model in <a href="/settings">Settings</a>.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>What the trial showed</h2><a href="/shadow">Full comparison</a></div>
+    <dl class="kv">
+      <dt>Events judged by both</dt><dd>{{ cmp.n }}{% if cmp.failed %} (the candidate failed on {{ cmp.failed }} more){% endif %}</dd>
+      <dt>Same answer</dt><dd>{{ cmp.agree }} of {{ cmp.n }} ({{ cmp.agree_pct | percent }})</dd>
+      {% if cmp.truth.n %}
+      <dt>Drinks found</dt><dd>in use {{ cmp.truth.production.found }} of {{ cmp.truth.drinks }}, candidate {{ cmp.truth.candidate.found }} of {{ cmp.truth.drinks }}</dd>
+      <dt>False alarms</dt><dd>in use {{ cmp.truth.production.false_alarms }}, candidate {{ cmp.truth.candidate.false_alarms }}</dd>
+      {% else %}
+      <dt>Against your labels</dt><dd>no labelled events to check either of them against</dd>
+      {% endif %}
+      <dt>Time per event</dt><dd>in use {{ "%.1f" | format(cmp.latency.production_ms / 1000) }} s, candidate {{ "%.1f" | format(cmp.latency.candidate_ms / 1000) }} s (median)</dd>
+    </dl>
+    {% if cmp.truth.review %}
+    <p class="card-note">{{ cmp.truth.review }} of the {{ plural(cmp.truth.n, "label") }} behind these counts {{ "was" if cmp.truth.review == 1 else "were" }} given while looking at the answer of the model in use, which leans them in its favour.</p>
+    {% endif %}
+    {% for w in cmp.warnings %}
+    <p class="alert alert-warn" style="margin-top: 12px" role="status">{{ icon("alert") }}<span>{{ w }}</span></p>
+    {% endfor %}
+    {% if cfg.enabled and progress and progress.left %}
+    <p class="alert alert-info" style="margin-top: 12px" role="status">{{ icon("info") }}<span>The trial is still running: {{ plural(progress.left, "event") }} to go.</span></p>
+    {% endif %}
+  </section>
+
+  <form class="card" method="post" action="/shadow/promote">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="model" value="{{ candidate.model }}">
+    <input type="hidden" name="prompt" value="{{ candidate.prompt_id }}">
+    <input type="hidden" name="thinking" value="{{ '1' if candidate.thinking else '0' }}">
+    <label class="check">
+      <input type="checkbox" name="confirm" value="yes" required>
+      <span>I have looked at the comparison and want new events judged by {{ candidate.model }} from now on.</span></label>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Switch to the candidate</button>
+      <a class="btn btn-quiet" href="/shadow">Cancel</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

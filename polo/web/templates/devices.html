@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Cameras{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ static_url('devices.css') }}">
+  <script src="{{ static_url('devices.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Cameras</h1><p>Every camera that watches a bowl, and whether it is still sending.</p></div>
+</div>
+
+{% if notice %}<p class="form-ok" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+{% if new_token %}
+{% include "devices_token.html" %}
+{% endif %}
+
+<div class="status-grid">
+  {% for d in cameras %}
+  <section class="card camera{{ ' is-off' if d.state == 'off' }}" id="camera-{{ d.id }}">
+    <div class="status-head">
+      {{ icon("camera") }}<h2>{{ d.name }}</h2>
+      {% if d.state == "off" %}<span class="chip">Switched off</span>
+      {% elif d.state == "new" %}<span class="chip">{{ "No check-in found" if d.local else "Not connected yet" }}</span>
+      {% elif d.state == "quiet" %}<span class="chip chip-warn">{{ icon("alert") }}Quiet</span>
+      {% else %}<span class="chip chip-good">{{ icon("check") }}Working</span>{% endif %}
+    </div>
+    <p class="card-note">{% if d.bowl %}{{ d.bowl }} · {% endif %}{{ "The camera on this Pi" if d.local else "Sends its events over the home network" }}</p>
+
+    {% if d.state == "quiet" %}
+    <p class="alert alert-warn camera-alert" role="status">{{ icon("alert") }}<span>
+      {% if d.local %}No frame from this camera since {{ d.seen_ts | moment(today) }}. It saves one every 10 minutes, so the capture program on the Pi has probably stopped.
+      {% else %}Not heard from since {{ d.seen_ts | moment(today) }}. It checks in every few minutes, so its Pi is off, off the network, or the uploader on it has stopped. Events it records meanwhile are sent when it is back.{% endif %}
+    </span></p>
+    {% elif d.state == "new" and not d.local %}
+    <p class="card-note">Nothing has arrived from this camera yet. Start the uploader on its Pi with the token you were shown when you added it{% if user.is_admin %}, or make a new token under Manage{% endif %}.</p>
+    {% endif %}
+
+    {% if d.picture %}
+    <div class="beat-img"><img src="{{ d.picture }}" alt="The newest frame from {{ d.name }}" width="640" height="480" loading="lazy"></div>
+    {% endif %}
+
+    <dl class="kv small camera-facts">
+      <dt>Last heard from</dt><dd>{% if d.seen_ts %}{{ d.seen_ts | age(now) }} <span class="muted">({{ d.seen_ts | moment(today) }})</span>{% else %}never{% endif %}</dd>
+      <dt>Newest event</dt><dd>{% if d.newest_event_ts %}{{ d.newest_event_ts | moment(today) }}{% else %}none yet{% endif %}</dd>
+      <dt>Events today</dt><dd>{{ d.events_today }}</dd>
+      <dt>Events in all</dt><dd>{{ d.n_events }}</dd>
+      {% if d.picture_ts and not d.local %}<dt>Picture taken</dt><dd>{{ d.picture_ts | age(now) }}</dd>{% endif %}
+      {% if not d.local %}<dt>Added</dt><dd>{{ d.created_ts | moment(today) }}</dd>{% endif %}
+    </dl>
+
+    {% if d.local %}
+    <p class="card-note">This camera belongs to the Pi that runs Polo Water, so there is nothing to set up or change here. <a href="/system">System</a> shows more about it.</p>
+    {% elif user.is_admin %}
+    <details class="camera-manage">
+      <summary>Manage</summary>
+      <form method="post" action="/devices/{{ d.id }}/rename">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <label class="field"><span>Name</span>
+          <input class="input" name="name" value="{{ d.name }}" maxlength="{{ name_max }}" autocomplete="off" required></label>
+        <label class="field"><span>Bowl</span>
+          <input class="input" name="bowl" value="{{ d.bowl }}" maxlength="{{ bowl_max }}" autocomplete="off">
+          <small>Which bowl it watches, in your own words.</small></label>
+        <div class="form-actions"><button class="btn btn-small" type="submit">Save</button></div>
+      </form>
+      <div class="camera-actions">
+        <form method="post" action="/devices/{{ d.id }}/enabled"{% if d.enabled %} data-confirm="Switch {{ d.name }} off? The hub will refuse its uploads until you switch it on again. Its events stay."{% endif %}>
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="hidden" name="on" value="{{ '0' if d.enabled else '1' }}">
+          <button class="btn btn-small" type="submit">{{ "Switch off" if d.enabled else "Switch on" }}</button>
+        </form>
+        <form method="post" action="/devices/{{ d.id }}/token" data-confirm="Make a new token for {{ d.name }}? The one it uses now stops working at once, and the camera sends nothing until you have put the new one on its Pi.">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button class="btn btn-small" type="submit">New token</button>
+        </form>
+        {% if d.n_events == 0 %}
+        <form method="post" action="/devices/{{ d.id }}/delete" data-confirm="Remove {{ d.name }}? Its token stops working.">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button class="btn btn-small btn-danger" type="submit">Remove</button>
+        </form>
+        {% endif %}
+      </div>
+      {% if d.n_events %}<p class="card-note">A camera that has recorded events cannot be removed, because its events would lose their camera. Switch it off instead.</p>{% endif %}
+    </details>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+{% if user.is_admin %}
+<form class="card narrow camera-add" method="post" action="/devices" id="add">
+  <fieldset>
+    <legend>Add a camera</legend>
+    <p class="card-note camera-add-note">For another Raspberry Pi with a camera at another bowl. It records by itself and sends each event here; this Pi and the model on the PC do the rest.</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label class="field"><span>Name</span>
+      <input class="input" name="name" value="{{ new_name or '' }}" maxlength="{{ name_max }}" autocomplete="off" placeholder="Bedroom camera" required></label>
+    <label class="field"><span>Bowl</span>
+      <input class="input" name="bowl" value="{{ new_bowl or '' }}" maxlength="{{ bowl_max }}" autocomplete="off" placeholder="Bowl by the bedroom window">
+      <small>Optional. Which bowl it watches, in your own words.</small></label>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Add camera</button></div>
+    <p class="card-note">You will get a token and the command to run on the camera's Pi. The token is shown once.</p>
+  </fieldset>
+</form>
+{% elif n_remote == 0 %}
+<p class="card-note">An admin can add more cameras here.</p>
+{% endif %}
+{% endblock %}

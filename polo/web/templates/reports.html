@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Reports{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ static_url('reports.css') }}">
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Reports</h1><p>One page for each week, made to be printed or sent to a vet.</p></div>
+</div>
+{% if not weeks %}
+<section class="card empty">
+  {{ icon("chart") }}
+  <h2>No reports yet</h2>
+  <p>A weekly report appears here as soon as the camera has recorded something. The first full one is ready after the first Monday.</p>
+</section>
+{% else %}
+<div class="rows">
+  {% for w in weeks %}
+  <a class="wrow" href="/reports/{{ w.id }}">
+    <div class="wrow-main">
+      <b>{{ w.first.day }}{% if w.first.month != w.last.month %} {{ w.first.strftime("%B") }}{% endif %} to {{ w.last.day }} {{ w.last.strftime("%B") }} {{ w.last.year }}</b>
+      <span>Week {{ w.first.isocalendar()[1] }} · {{ plural(w.drinks, "drink") }} · {{ w.drinking_s | duration }} of drinking · recorded on {{ plural(w.days_recorded, "day") }}</span>
+    </div>
+    {% if w.in_progress %}<span class="chip chip-accent">In progress</span>{% elif loop.index0 == (1 if weeks[0].in_progress else 0) %}<span class="chip chip-good">Latest full week</span>{% endif %}
+    {{ icon("next") }}
+  </a>
+  {% endfor %}
+</div>
+<p class="card-note">Weeks run Monday to Sunday. A short summary of each finished week is also raised as an <a href="/alerts">alert</a> on Monday morning.</p>
+{% endif %}
+{% endblock %}

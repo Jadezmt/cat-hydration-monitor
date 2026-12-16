@@ -1,0 +1,22 @@
+{% from "_macros.html" import icon %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Polo Water{% endblock %}</title>
+  <link rel="icon" href="{{ static_url('icon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static_url('app.css') }}">
+</head>
+<body>
+  <main class="gate">
+    <div class="gate-card">
+      <div class="gate-brand">
+        {{ icon("drop") }}
+        {% block intro %}{% endblock %}
+      </div>
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</body>
+</html>

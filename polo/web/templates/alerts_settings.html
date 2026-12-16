@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Alert delivery{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Alert delivery</h1><p>Where alerts are sent besides this site. Only admins can change these.</p></div>
+  <a class="btn btn-quiet" href="/alerts">Back to alerts</a>
+</div>
+<div class="stack narrow">
+  {% if test %}
+  {% if not test.ready %}
+  <div class="alert alert-warn" role="alert">{{ icon("alert") }}
+    <div><strong>Nothing to test yet</strong><p>Email is not set up completely. Fill in the mail server, the sender and the recipient, save, and try again.</p></div></div>
+  {% elif test.sent %}
+  <div class="alert alert-good" role="status">{{ icon("check") }}
+    <div><strong>The test email was sent</strong>
+      <p>It went to {{ test.to }}. If it does not arrive within a few minutes, look in the spam folder and check the address.</p></div></div>
+  {% else %}
+  <div class="alert alert-crit" role="alert">{{ icon("alert") }}
+    <div><strong>The test email could not be sent</strong>
+      <p>What went wrong: {{ test.error }}.</p></div></div>
+  {% endif %}
+  {% endif %}
+
+  <form class="stack alerts-form" method="post" action="/alerts/settings" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% if saved %}<p class="form-ok" role="status">Saved.{% if email_on %} Alerts are now sent by email. Send a test email below to be sure.{% else %} Email is not set up, so alerts stay on this site.{% endif %}</p>{% endif %}
+    {% if errors %}<div class="form-error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}<p>Nothing was saved. The password has to be typed again.</p></div>{% endif %}
+
+    <fieldset class="card">
+      <legend>Email {% if email_on %}<span class="chip chip-good">On</span>{% else %}<span class="chip">Not set up</span>{% endif %}</legend>
+      <p class="card-note" style="margin-top: 0">Alerts are mailed through an account you already have, so they reach your phone like any other mail. Most providers want an app password here, not your normal one.</p>
+      <label class="field" style="margin-top: 14px"><span>Mail server (SMTP)</span>
+        <input class="input" name="email_host" value="{{ v.email_host }}" maxlength="120" autocapitalize="none" spellcheck="false" placeholder="smtp.example.com">
+        <small>Leave empty to switch email off.</small></label>
+      <label class="field"><span>Port</span>
+        <span class="input-row"><input class="input" type="number" name="email_port" value="{{ v.email_port }}" min="1" max="65535" inputmode="numeric"> 587 (STARTTLS) or 465 (TLS)</span>
+        <small>The connection is always encrypted before the password is sent.</small></label>
+      <label class="field"><span>User name</span>
+        <input class="input" name="email_user" value="{{ v.email_user }}" maxlength="200" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+      <label class="field"><span>Password</span>
+        <input class="input" type="password" name="email_password" value="" maxlength="300" autocomplete="new-password"
+               placeholder="{{ 'Saved. Leave empty to keep it.' if password_set else '' }}">
+        <small>Kept on the Pi and never shown again.</small></label>
+      {% if password_set %}
+      <label class="check" style="margin-top: 14px"><input type="checkbox" name="email_password_remove" value="1"><span>Remove the saved password</span></label>
+      {% endif %}
+      <label class="field"><span>From</span>
+        <input class="input" type="email" name="email_from" value="{{ v.email_from }}" maxlength="200" placeholder="polo@example.com">
+        <small>Leave empty to use the user name, if that is an address.</small></label>
+      <label class="field"><span>To</span>
+        <input class="input" name="email_to" value="{{ v.email_to }}" maxlength="400" autocapitalize="none" spellcheck="false" placeholder="you@example.com">
+        <small>Several addresses: separate them with commas.</small></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>Quiet hours</legend>
+      <label class="check"><input type="checkbox" name="quiet_on" value="1"{% if v.quiet_on %} checked{% endif %}><span>Send nothing at night<small>Alerts raised in these hours go out when they end. The drinking alerts are checked afresh then, so the morning message is about the morning.</small></span></label>
+      <div class="time-row">
+        <label class="field"><span>From</span><input class="input" type="time" name="quiet_start" value="{{ v.quiet_start }}"></label>
+        <label class="field"><span>Until</span><input class="input" type="time" name="quiet_end" value="{{ v.quiet_end }}"></label>
+      </div>
+      <label class="check" style="margin-top: 14px"><input type="checkbox" name="quiet_urgent" value="1"{% if v.quiet_urgent %} checked{% endif %}><span>Let urgent alerts through<small>The one urgent alert: no drink for twice the limit ({{ urgent_hours }} hours as it is set now).</small></span></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>What you are told about</legend>
+      <label class="field"><span>A camera has not checked in for</span>
+        <span class="input-row"><input class="input" type="number" name="camera_quiet_min" value="{{ v.camera_quiet_min }}" min="0" max="1440" step="1" inputmode="numeric" required> minutes</span>
+        <small>A camera checks in every 5 to 10 minutes. 0 turns this warning off.</small></label>
+      <label class="field"><span>The model has been unusable for</span>
+        <span class="input-row"><input class="input" type="number" name="judge_stopped_min" value="{{ v.judge_stopped_min }}" min="0" max="1440" step="1" inputmode="numeric" required> minutes</span>
+        <small>Only while events are waiting to be judged. 0 turns this warning off.</small></label>
+      <label class="check" style="margin-top: 14px"><input type="checkbox" name="weekly_report" value="1"{% if v.weekly_report %} checked{% endif %}><span>The weekly report<small>A short summary with a link, on Monday morning.</small></span></label>
+      <p class="card-note">The two drinking alerts (today below {{ low_pct }}% of the usual amount; no drink for {{ gap_hours }} hours) use the thresholds under <a href="/settings">Settings</a>.</p>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>Links in messages</legend>
+      <label class="field"><span>This site's address</span>
+        <input class="input" name="site_url" value="{{ v.site_url }}" maxlength="200" autocapitalize="none" spellcheck="false" inputmode="url">
+        <small>Put at the end of each message so a tap opens the right page. It only opens on your home network. Leave empty for messages without a link.</small></label>
+    </fieldset>
+
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Save</button></div>
+  </form>
+
+  <form class="card" method="post" action="/alerts/settings/test">
+    <fieldset>
+      <legend>Try it</legend>
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <p class="muted">Sends one test email with the settings as they are saved, whatever the hour, and tells you here whether it went out.</p>
+      <div class="form-actions"><button class="btn" type="submit"{% if not email_on %} disabled{% endif %}>Send a test email</button>
+        {% if not email_on %}<span class="muted small">Set up and save email first.</span>{% endif %}</div>
+    </fieldset>
+  </form>
+</div>
+{% endblock %}

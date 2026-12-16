@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Users</h1><p>People who can sign in. Admins can also change settings and manage this list.</p></div></div>
+<div class="stack narrow">
+  {% if notice %}<p class="form-ok" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <section class="card">
+    <h2>{{ plural(users | length, "account") }}</h2>
+    <div>
+      {% for u in users %}
+      <div class="user-row">
+        <div class="who"><b>{{ u.username }}</b>
+          {% if u.is_admin %} <span class="chip chip-accent">Admin</span>{% endif %}
+          {% if u.id == user.user_id %} <span class="chip">You</span>{% endif %}
+          <small>{% if u.last_login_ts %}Last signed in {{ u.last_login_ts | age(now) }}{% else %}Has never signed in{% endif %} · signed in on {{ plural(u.n_sessions, "device") }}</small></div>
+        {% if u.id != user.user_id %}
+        <form method="post" action="/admin/users/{{ u.id }}/delete" data-confirm="Remove {{ u.username }}? They will be signed out and can no longer sign in.">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button class="btn btn-small btn-danger" type="submit">Remove</button>
+        </form>
+        {% endif %}
+        <details>
+          <summary>Set a new password</summary>
+          <form method="post" action="/admin/users/{{ u.id }}/password" style="margin-top: 10px">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <label class="field"><span>New password for {{ u.username }}</span>
+              <input class="input" type="password" name="password" autocomplete="new-password" minlength="8" required>
+              <small>At least 8 characters. {{ "Your other devices" if u.id == user.user_id else u.username }} will be signed out{{ "" if u.id == user.user_id else " everywhere" }}.</small></label>
+            <div class="form-actions"><button class="btn btn-small" type="submit">Set password</button></div>
+          </form>
+        </details>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <form class="card" method="post" action="/admin/users">
+    <fieldset>
+      <legend>Add someone</legend>
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label class="field"><span>Username</span>
+        <input class="input" name="username" value="{{ new_username or '' }}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
+      <label class="field"><span>Password</span>
+        <input class="input" type="password" name="password" autocomplete="new-password" minlength="8" required>
+        <small>At least 8 characters. Tell them in person; they can change it under Account.</small></label>
+      <label class="check" style="margin-top: 14px">
+        <input type="checkbox" name="is_admin" value="1">
+        <span>Admin<small>Can change settings and manage users.</small></span></label>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Add user</button></div>
+    </fieldset>
+  </form>
+</div>
+{% endblock %}

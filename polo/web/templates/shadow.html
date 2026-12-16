@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Model trial{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ static_url('shadow.css') }}">{% endblock %}
+{% macro setup(config) -%}
+<b>{{ config.model }}</b><span class="muted"> · prompt {{ config.prompt }} · thinking {{ "on" if config.thinking else "off" }}</span>
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Model trial</h1><p>Let another model or prompt judge real events in the background, compare it with the one in use, and switch only if it does better.</p></div>
+</div>
+<div class="stack">
+  {% if notice %}<p class="form-ok" role="status">{{ notice }}</p>{% endif %}
+  {% if errors %}<div class="form-error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+
+  <div class="grid-2">
+    <section class="card">
+      <div class="status-head">{{ icon("check") }}<h2>In use now</h2><span class="chip chip-good">Production</span></div>
+      <p class="trial-setup">{{ setup(production) }}</p>
+      <p class="card-note">This is what judges every new event and what {{ cat }}'s numbers come from.{% if user.is_admin %} It can also be changed directly in <a href="/settings">Settings</a>, without a trial.{% endif %}</p>
+    </section>
+
+    <section class="card">
+      <div class="status-head">
+        {{ icon("tag") }}<h2>Candidate</h2>
+        {% if not candidate %}<span class="chip">Not chosen</span>
+        {% elif same %}<span class="chip chip-good">{{ icon("check") }}Now in use</span>
+        {% elif cfg.enabled %}<span class="chip chip-accent">{{ icon("pulse") }}Trial running</span>
+        {% else %}<span class="chip">Stopped</span>{% endif %}
+      </div>
+      {% if candidate %}
+      <p class="trial-setup">{{ setup({"model": candidate.model, "prompt": candidate.prompt_id, "thinking": candidate.thinking}) }}</p>
+      {% if same %}
+      <p class="card-note">The candidate is what is in use now, so there is nothing left to compare. Choose another candidate to run a new trial.</p>
+      {% elif cfg.enabled %}
+      <p class="card-note">It judges events that production has already judged, one at a time, newest first, and only when production has nothing waiting. Nothing it says is shown anywhere but on this page.</p>
+      {% else %}
+      <p class="card-note">Not running. {% if cmp and cmp.judged %}Its results so far are below.{% else %}It has not judged anything yet.{% endif %}</p>
+      {% endif %}
+      {% if server_error and cfg.enabled %}
+      <p class="alert alert-warn" style="margin-top: 12px" role="status">{{ icon("alert") }}<span><strong>The PC cannot run the candidate</strong>The trial waits and tries again. <span class="mono">{{ server_error.value }}</span> <span class="muted">({{ server_error.updated_ts | age(now) }})</span></span></p>
+      {% endif %}
+      {% else %}
+      <p class="card-note">No candidate has been chosen yet.{% if not user.is_admin %} An admin can set one up.{% endif %}</p>
+      {% endif %}
+
+      {% if user.is_admin %}
+      {% if candidate and not same %}
+      <div class="trial-actions">
+        {% if cfg.enabled %}
+        <form class="inline-form" method="post" action="/shadow/stop">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button class="btn" type="submit">Stop the trial</button>
+        </form>
+        <form class="inline-form" method="post" action="/shadow/backfill">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <label class="sr-only" for="backfill-days">Also judge the events of the last</label>
+          <select class="input trial-days" id="backfill-days" name="days">
+            {% for d in day_options %}<option value="{{ d }}">last {{ plural(d, "day") }}</option>{% endfor %}
+          </select>
+          <button class="btn" type="submit">Add older events</button>
+        </form>
+        {% else %}
+        <form class="inline-form" method="post" action="/shadow/start">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <label class="sr-only" for="start-days">Which events the candidate judges</label>
+          <select class="input trial-days" id="start-days" name="days">
+            <option value="0">new events only</option>
+            {% for d in day_options %}<option value="{{ d }}"{% if d == 7 %} selected{% endif %}>new events and the last {{ plural(d, "day") }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-primary" type="submit">Start the trial</button>
+        </form>
+        {% endif %}
+        {% if cmp and cmp.n %}<a class="btn" href="/shadow/promote">Switch to the candidate...</a>{% endif %}
+      </div>
+      {% endif %}
+
+      <details class="disclose trial-change"{% if not candidate or form %} open{% endif %}>
+        <summary>{{ "Choose a candidate" if not candidate else "Choose a different candidate" }}</summary>
+        <form method="post" action="/shadow/candidate">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          {% set f = form or ({"model": candidate.model, "prompt": candidate.prompt_id, "thinking": candidate.thinking} if candidate else {"model": "", "prompt": production.prompt, "thinking": false}) %}
+          <label class="field"><span>Model</span>
+            <input class="input" name="model" value="{{ f.model }}" list="trial-models" maxlength="80" required autocapitalize="none" spellcheck="false">
+            <datalist id="trial-models">{% for m in models %}<option value="{{ m }}">{% endfor %}</datalist>
+            <small>The name of a model installed in Ollama on the PC.</small></label>
+          <label class="field"><span>Prompt</span>
+            <select class="input" name="prompt">
+              {% for pr in prompts %}<option value="{{ pr.id }}"{% if f.prompt == pr.id %} selected{% endif %}>{{ pr.id }}</option>{% endfor %}
+            </select>
+            <small>{% for pr in prompts %}<b>{{ pr.id }}</b>: {{ pr.summary }}.{{ " " }}{% endfor %}</small></label>
+          <label class="check" style="margin-top: 14px">
+            <input type="checkbox" name="thinking" value="1"{% if f.thinking %} checked{% endif %}>
+            <span>Let the model think before answering<small>Much slower: every event takes several times as long.</small></span></label>
+          {% if candidate %}<p class="card-note">Saving a different candidate stops the trial and deletes the results of the current one, so two candidates are never mixed in one comparison.</p>{% endif %}
+          <div class="form-actions"><button class="btn" type="submit">Save candidate</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </section>
+  </div>
+
+  {% include "shadow_results.html" %}
+
+  {% if promotions %}
+  <section class="card">
+    <div class="card-head"><h2>Earlier switches</h2></div>
+    <dl class="kv small">
+      {% for pr in promotions %}
+      <dt>{{ pr.ts | moment(today) }}</dt>
+      <dd>{{ pr.by }} switched to <b>{{ pr.model }}</b> · {{ pr.prompt }} · thinking {{ "on" if pr.thinking else "off" }}{% if pr.was %} <span class="muted">(before: {{ pr.was.model }} · {{ pr.was.prompt }} · thinking {{ "on" if pr.was.thinking else "off" }}{% if pr.compared %}; compared on {{ plural(pr.compared, "event") }}{% endif %})</span>{% endif %}</dd>
+      {% endfor %}
+    </dl>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

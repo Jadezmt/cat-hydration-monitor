@@ -1,0 +1,50 @@
+/* Styles for the live banner. Owned by the live feature. */
+
+.live-wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 860px) { .live-wrap { padding: 0 24px; } }
+
+.live-banner {
+  display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 10px 14px 10px 10px;
+  border-radius: var(--radius); border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
+  animation: live-in .25s ease-out;
+}
+.live-banner.is-drinking {
+  background: var(--accent-soft); color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+@keyframes live-in { from { opacity: 0; transform: translateY(-4px); } }
+
+.live-pic {
+  flex: none; width: 84px; aspect-ratio: 4 / 3; border-radius: 9px; overflow: hidden;
+  background: #111;
+}
+.live-pic img { width: 100%; height: 100%; object-fit: cover; }
+
+.live-dot {
+  flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--neutral-mark);
+}
+.live-banner.is-drinking .live-dot, .live-banner.is-cat .live-dot {
+  background: var(--accent); animation: live-pulse 1.6s ease-out infinite;
+}
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  100% { box-shadow: 0 0 0 9px transparent; }
+}
+
+.live-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.live-main b { font-size: 16px; font-weight: 650; line-height: 1.3; }
+.live-time { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.live-sub { font-size: 13.5px; color: var(--ink-2); }
+.live-sub:empty { display: none; }
+.live-banner.is-drinking .live-sub { color: inherit; opacity: .85; }
+
+.live-tag {
+  flex: none; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2);
+}
+.live-banner.is-drinking .live-tag { background: var(--accent); color: var(--on-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-banner, .live-dot { animation: none !important; }
+}

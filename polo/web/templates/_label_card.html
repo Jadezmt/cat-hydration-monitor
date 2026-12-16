@@ -1,0 +1,86 @@
+{% from "_macros.html" import icon, player with context %}
+{# The blind label queue. Nothing in this file may reveal a model verdict:
+   it receives only frames and times (views.blind_event). #}
+<div id="label-card" class="stack">
+  {% set done = counts.blind + counts.review %}
+  <section class="card">
+    <div class="card-head" style="margin-bottom: 0">
+      <h2>{{ counts.unlabelled }} left to label</h2>
+      <span class="muted">{{ counts.blind }} labelled here{% if counts.review %}, {{ counts.review }} checked elsewhere{% endif %}</span>
+    </div>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ done + counts.unlabelled }}" aria-valuenow="{{ done }}" aria-label="Events labelled">
+      <i style="width: {{ (100 * done / (done + counts.unlabelled)) if done + counts.unlabelled else 0 }}%"></i>
+    </div>
+  </section>
+
+  {% if message %}<p class="alert alert-warn" role="alert">{{ icon("info") }}<span>{{ message }}</span></p>{% endif %}
+
+  {% if e %}
+  <form class="label-layout" method="post" action="/label/{{ e.id }}" hx-post="/label/{{ e.id }}"
+        hx-target="#label-card" hx-swap="outerHTML" data-label-form data-event="{{ e.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="drink_start_s" value="{{ e.human_start_s if e.human_start_s is not none else '' }}" data-start>
+    <input type="hidden" name="drink_end_s" value="{{ e.human_end_s if e.human_end_s is not none else '' }}" data-end>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>{{ e.start_ts | day_name(today) }}, {{ e.start_ts | clock(seconds=true) }}</h2>
+        <span class="muted">{{ e.duration_s | duration }} · {{ e.n_frames }} frames</span>
+      </div>
+      {{ player(e.frame_list, keys=true, autoplay=true) }}
+    </section>
+
+    <section class="card">
+      <h2>What does this clip show?</h2>
+      {% if e.human_label %}<p class="card-note" style="margin-top: 4px">You answered <b>{{ e.human_label | label_short }}</b> before. Choosing again replaces it.</p>{% endif %}
+      <div class="choices">
+        {% for value, name in LABEL_SHORT.items() %}
+        <button class="choice" type="submit" name="label" value="{{ value }}" data-choice="{{ value }}">
+          <kbd>{{ loop.index }}</kbd>
+          <span><b>{{ name }}</b><small>{{ LABEL_HINTS[value] }}</small></span>
+        </button>
+        {% endfor %}
+      </div>
+
+      <div class="span-panel" data-span-panel hidden>
+        <p class="small" style="margin-bottom: 10px"><b>When does the drinking happen?</b> Move to the first frame where {{ "the cat" if hh.multi else cat }} is drinking and mark it, then the last one.</p>
+        <div class="span-row">
+          <button class="btn btn-small" type="button" data-mark="start"><kbd>[</kbd>First drinking frame</button>
+          <output data-start-out>not marked</output>
+        </div>
+        <div class="span-row">
+          <button class="btn btn-small" type="button" data-mark="end"><kbd>]</kbd>Last drinking frame</button>
+          <output data-end-out>not marked</output>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" name="label" value="drinking" data-save><kbd>Enter</kbd>Save</button>
+          <button class="btn btn-quiet" type="button" data-cancel>Cancel</button>
+        </div>
+        <p class="card-note" data-span-hint>Without marks, only "drinking" is saved and the whole clip counts as the drink.</p>
+      </div>
+
+      <div class="form-actions">
+        <a class="btn btn-small" href="/label?after={{ e.id }}" hx-get="/label?after={{ e.id }}" hx-target="#label-card" hx-swap="outerHTML" data-skip><kbd>S</kbd>Skip</a>
+        {% if back_id and back_id != e.id %}<a class="btn btn-small" href="/label?event={{ back_id }}" hx-get="/label?event={{ back_id }}" hx-target="#label-card" hx-swap="outerHTML" data-back><kbd>B</kbd>Back to the last one</a>{% endif %}
+      </div>
+      <p class="keys" style="margin-top: 14px">
+        <span><kbd>Space</kbd> play or pause</span>
+        <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> one frame</span>
+      </p>
+    </section>
+  </form>
+  {% elif counts.events %}
+  <section class="card empty">
+    {{ icon("check") }}
+    <h2>Everything is labelled</h2>
+    <p>New clips will appear here as the camera records them.</p>
+    {% if back_id %}<a class="btn" href="/label?event={{ back_id }}">Review the last one</a>{% endif %}
+  </section>
+  {% else %}
+  <section class="card empty">
+    {{ icon("tag") }}
+    <h2>Nothing to label yet</h2>
+    <p>Clips appear here once the camera has recorded something near the bowl.</p>
+  </section>
+  {% endif %}
+</div>

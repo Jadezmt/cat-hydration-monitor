@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Events{% endblock %}
+{% macro link(label, checked, who=cat_value) %}/events?label={{ label }}&checked={{ checked }}{% if who %}&cat={{ who }}{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Events</h1><p>Everything the camera captured, drink or not. Fix the ones the model got wrong.</p></div>
+</div>
+{% if counts.events %}
+<div class="filters">
+  <div class="filter-group" role="group" aria-label="Filter by what it shows">
+    <span>Shows</span>
+    {% for value, name in [("", "Anything"), ("drinking", "Drinking"), ("sniffing", "Sniffing"), ("other", "Other"), ("no_cat", "No cat"), ("pending", "Not judged yet")] %}
+    <a class="pill" href="{{ link(value, f_checked) }}"{% if f_label == value %} aria-current="true"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </div>
+  <div class="filter-group" role="group" aria-label="Filter by whether a person checked it">
+    <span>Checked</span>
+    {% for value, name in [("", "All"), ("no", "Not checked"), ("yes", "Checked")] %}
+    <a class="pill" href="{{ link(f_label, value) }}"{% if f_checked == value %} aria-current="true"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </div>
+  {% if hh.show_cats %}
+  <div class="filter-group" role="group" aria-label="Filter by cat">
+    <span>Cat</span>
+    <a class="pill" href="{{ link(f_label, f_checked, '') }}"{% if not cat_value %} aria-current="true"{% endif %}>Any</a>
+    {% for c in hh.all_cats %}
+    <a class="pill" href="{{ link(f_label, f_checked, c.id) }}"{% if cat_value == c.id | string %} aria-current="true"{% endif %}>{{ c.name }}</a>
+    {% endfor %}
+    <a class="pill" href="{{ link(f_label, f_checked, 'none') }}"{% if cat_value == "none" %} aria-current="true"{% endif %}>Not identified</a>
+  </div>
+  {% endif %}
+</div>
+{% if events %}
+<div class="rows" id="event-rows">
+  {% include "_event_rows.html" %}
+</div>
+<p class="seg-key" style="padding: 4px"><span><i></i>the model's answer</span><span><b></b>your answer</span></p>
+{% else %}
+<section class="card empty">
+  <h2>Nothing matches</h2>
+  <p>No events fit these filters.</p>
+  <a class="btn" href="/events">Clear the filters</a>
+</section>
+{% endif %}
+{% else %}
+<section class="card empty">
+  {{ icon("camera") }}
+  <h2>No events yet</h2>
+  <p>An event is a short clip the camera saves whenever something moves near the bowl. They will be listed here.</p>
+</section>
+{% endif %}
+{% endblock %}

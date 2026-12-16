@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Sessions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Sessions</h1><p>Every time {{ cat }} drank. Tell the model when it got one wrong.</p></div>
+</div>
+{% if hh.show_cats %}
+<div class="filters">
+  <div class="filter-group" role="group" aria-label="Filter by cat">
+    <span>Cat</span>
+    <a class="pill" href="/sessions"{% if not cat_value %} aria-current="true"{% endif %}>All</a>
+    {% for c in hh.all_cats %}
+    <a class="pill" href="/sessions?cat={{ c.id }}"{% if cat_value == c.id | string %} aria-current="true"{% endif %}>{{ c.name }}</a>
+    {% endfor %}
+    <a class="pill" href="/sessions?cat=none"{% if cat_value == "none" %} aria-current="true"{% endif %}>Not identified</a>
+  </div>
+</div>
+{% endif %}
+{% if days %}
+{% if cat_value == "none" %}
+<p class="alert alert-info" role="note" style="margin-bottom: 16px">{{ icon("paw") }}<span>These drinks were seen, but the model could not tell which cat it was. Use <b>Which cat?</b> on a drink to say whose it was; it then counts for that cat.</span></p>
+{% endif %}
+<div id="session-days">
+  {% include "_session_days.html" %}
+</div>
+{% elif cat_value == "none" %}
+<section class="card empty">
+  {{ icon("check") }}
+  <h2>Every drink has a cat</h2>
+  <p>Drinks the model cannot match to a cat are listed here, so you can say whose they were.</p>
+  <a class="btn" href="/sessions">All sessions</a>
+</section>
+{% elif cat_value %}
+<section class="card empty">
+  {{ icon("drop") }}
+  <h2>No drinks recorded for {{ hh.cat_name(f_cat) }}</h2>
+  <p>Drinks appear here once the model, or a person, says they were {{ hh.cat_name(f_cat) }}'s.</p>
+  <a class="btn" href="/sessions">All sessions</a>
+</section>
+{% else %}
+<section class="card empty">
+  {{ icon("drop") }}
+  <h2>No drinks recorded yet</h2>
+  <p>When the model sees {{ cat }} drinking, the session appears here with a snapshot. Everything the camera has captured is under Events.</p>
+  <a class="btn" href="/events">Open Events</a>
+</section>
+{% endif %}
+{% endblock %}

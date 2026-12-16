@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Event at {{ e.start_ts | clock }}{% endblock %}
+{% block head %}<script src="{{ static_url('player.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="small"><a href="/events">Events</a></p>
+    <h1>{{ e.start_ts | day_name(today, long=true) }}, {{ e.start_ts | clock }}</h1>
+    <p>{% if e.session_event_id %}Part of <a href="/sessions/by-event/{{ e.session_event_id }}">a drinking session</a>.{% else %}Not counted as a drink.{% endif %}</p>
+  </div>
+</div>
+{% include "_event_card.html" %}
+<div class="pager">
+  {% if e.older_id %}<a class="btn" href="/events/{{ e.older_id }}">{{ icon("prev") }}Earlier</a>{% else %}<span></span>{% endif %}
+  {% if e.newer_id %}<a class="btn" href="/events/{{ e.newer_id }}">Later{{ icon("next") }}</a>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Week {{ r.week_no }} report{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ static_url('reports.css') }}">
+<script src="{{ static_url('reports.js') }}" defer></script>
+{% endblock %}
+
+{# A column chart drawn with boxes. `chart` comes from reports_routes._bars. #}
+{% macro bars(chart, label) %}
+<div class="rbars{{ ' is-dense' if chart.cols | length > 12 }}" role="img" aria-label="{{ label }}">
+  <div class="rbars-plot">
+    {% if chart.ref %}<div class="rbars-ref" style="bottom: calc((100% - 20px) * {{ chart.ref }})"></div>{% endif %}
+    {% for c in chart.cols %}
+    <div class="rbar is-{{ c.state }}" title="{{ c.title }}">
+      {% if c.share is not none %}<b>{{ c.text }}</b><i style="height: calc((100% - 20px) * {{ c.share }})"></i>
+      {% elif c.state == "none" %}<em>no data</em>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="rbars-axis" aria-hidden="true">{% for c in chart.cols %}<span class="is-{{ c.state }}">{{ c.name }}</span>{% endfor %}</div>
+  {% set partial = chart.cols | selectattr("state", "equalto", "partial") | list %}
+  {% if chart.ref or partial %}
+  <p class="legend">
+    {% if chart.ref %}<span><i class="k-ref"></i>{{ chart.ref_text }}</span>{% endif %}
+    {% if partial %}<span><i class="k-partial"></i>Partial day, not in the averages</span>{% endif %}
+  </p>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro change(pct, what) %}
+{% if pct is none %}no earlier week to compare with
+{% elif pct | abs < 0.5 %}the same as the week before
+{% else %}{{ pct | abs | round | int }}% {{ "more" if pct > 0 else "less" }} than the week before{% endif %}
+{% endmacro %}
+
+{% block content %}
+<article class="sheet stack">
+  <div class="sheet-top">
+    <header class="sheet-head">
+      <p class="eyebrow">Polo Water · weekly drinking report</p>
+      <h1>{{ cat }}: {{ period }} {{ r.last.year }}</h1>
+      <p>Week {{ r.week_no }} ({{ r.id }}), Monday to Sunday. From a camera at the water bowl; made {{ r.made_text }}.</p>
+    </header>
+    <div class="filter-group no-print">
+      {% if r.prev_id %}<a class="pill" href="/reports/{{ r.prev_id }}">Week before</a>{% endif %}
+      {% if r.next_id %}<a class="pill" href="/reports/{{ r.next_id }}">Week after</a>{% endif %}
+      <a class="pill" href="/reports">All weeks</a>
+      <button class="btn btn-primary btn-small" type="button" data-print>Print or save as PDF</button>
+    </div>
+  </div>
+
+  {% if r.in_progress %}
+  <div class="alert alert-info" role="status">{{ icon("clock") }}
+    <div><strong>This week is still in progress</strong><p>The numbers below cover {{ plural(r.days_elapsed, "day") }} so far. Averages use finished days only.</p></div></div>
+  {% endif %}
+  {% if r.checks.waiting %}
+  <div class="alert alert-warn" role="status">{{ icon("alert") }}
+    <div><strong>{{ plural(r.checks.waiting, "event") }} from this week {{ "has" if r.checks.waiting == 1 else "have" }} not been judged yet</strong><p>Drinks in {{ "it" if r.checks.waiting == 1 else "them" }} are not counted below. Open this page again later.</p></div></div>
+  {% endif %}
+
+  {% for c in r.cats %}
+  <section class="sheet-cat stack{{ ' is-next' if not loop.first }}">
+    {% if r.multi %}<h2 class="sheet-cat-name">{{ c.name }}</h2>{% endif %}
+
+    <dl class="tiles">
+      <div class="tile"><dt>Drinks per day</dt>
+        {% if c.per_day_count is not none %}<dd>{{ c.per_day_count | number }}<small>average of {{ plural(c.full_days, "full day") }}; {{ change(c.change_count) }}</small></dd>
+        {% else %}<dd>{{ c.total_count }}<small>in total; no full day yet to average</small></dd>{% endif %}
+      </div>
+      <div class="tile"><dt>Drinking time per day</dt>
+        {% if c.per_day_s is not none %}<dd>{{ c.per_day_s | duration }}<small>camera estimate; {{ change(c.change_s) }}</small></dd>
+        {% else %}<dd>{{ c.total_s | duration }}<small>in total (camera estimate)</small></dd>{% endif %}
+      </div>
+      <div class="tile"><dt>In the whole week</dt>
+        <dd>{{ plural(c.total_count, "drink") }}<small>{{ c.total_s | duration }} of drinking{% if c.median_s is not none %}; a typical drink lasts {{ c.median_s | duration }}{% endif %}</small></dd>
+      </div>
+      <div class="tile"><dt>Longest gap</dt>
+        {% if c.longest_gap %}<dd>{{ c.longest_gap.gap_s | duration }}<small>between two drinks: {{ c.longest_gap.from_text }} to {{ c.longest_gap.to_text }}{% if c.longest_gap.camera_off_s is defined and c.longest_gap.camera_off_s > 1800 %}; the camera was off for {{ c.longest_gap.camera_off_s | duration }} of it{% endif %}</small></dd>
+        {% else %}<dd>-<small>needs two drinks</small></dd>{% endif %}
+      </div>
+    </dl>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>Drinks per day</h2>
+        {{ bars(c.charts.count, "Drinks on each day of the week. The numbers are in the table below.") }}
+      </section>
+      <section class="card">
+        <h2>Drinking time per day <span class="unit">minutes (estimate)</span></h2>
+        {{ bars(c.charts.minutes, "Minutes of drinking on each day of the week. The numbers are in the table below.") }}
+      </section>
+    </div>
+    <div class="grid-2">
+      <section class="card">
+        <h2>Time of day <span class="unit">drinks by starting hour</span></h2>
+        {{ bars(c.charts.hours, "Drinks by hour of the day, over the whole week.") }}
+        <p class="card-note">{% if c.busiest %}Busiest: {{ "%02d:00" | format(c.busiest.from) }} to {{ "%02d:00" | format(c.busiest.to) }}, with {{ c.busiest.share | percent }} of the week's drinks.{% else %}No drinks this week.{% endif %}</p>
+      </section>
+      <section class="card">
+        <h2>Visits to the bowl</h2>
+        {% if c.visits.visits %}
+        <div class="segbar" role="img" aria-label="{{ c.visits.drank }} visits with a drink, {{ c.visits.no_drink }} without">
+          {% if c.visits.drank %}<div style="flex: {{ c.visits.drank }}">{{ (100 - c.visits.no_drink_pct) | percent if c.visits.no_drink_pct <= 88 }}</div>{% endif %}
+          {% if c.visits.no_drink %}<div class="k-2" style="flex: {{ c.visits.no_drink }}">{{ c.visits.no_drink_pct | percent if c.visits.no_drink_pct >= 12 }}</div>{% endif %}
+        </div>
+        <p class="legend"><span><i></i>Drank ({{ c.visits.drank }})</span><span><i class="k-2"></i>Left without drinking ({{ c.visits.no_drink }})</span></p>
+        <p class="card-note">Of {{ plural(c.visits.visits, "visit") }} to the bowl, {{ c.visits.no_drink }} ended without a drink. Coming to the bowl and leaving again more often than usual can be worth mentioning to a vet.</p>
+        {% else %}
+        <p class="muted" style="margin-top: 12px">No visits to the bowl were recorded this week.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Day by day</h2>
+      <div class="table-scroll">
+        <table class="data rtable">
+          <thead><tr><th>Day</th><th>Drinks</th><th>Drinking time</th><th>Visits without a drink</th><th>Longest wait before a drink</th></tr></thead>
+          <tbody>
+            {% for d in c.days %}
+            <tr class="is-{{ d.status }}">
+              <td>{{ d.date.strftime("%a") }} {{ d.date.day }} {{ d.date.strftime("%b") }}{% if d.status == "partial" %} <span class="mark">partial</span>{% endif %}</td>
+              {% if d.status in ("full", "partial") %}
+              <td>{{ d.count }}</td><td>{{ d.drinking_s | duration }}</td>
+              <td>{{ d.visits_no_drink }} of {{ d.visits }}</td>
+              <td>{{ d.longest_gap_s | duration if d.longest_gap_s is not none else "-" }}</td>
+              {% else %}
+              <td colspan="4" class="rtable-none">{{ "still to come" if d.status == "future" else d.why }}</td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><td>Week</td><td>{{ c.total_count }}</td><td>{{ c.total_s | duration }}</td><td>{{ c.visits.no_drink }} of {{ c.visits.visits }}</td><td>{{ c.longest_gap.gap_s | duration if c.longest_gap else "-" }}</td></tr></tfoot>
+        </table>
+      </div>
+      <p class="card-note">The longest wait is the time from the end of the drink before to the start of a drink that day, so the first one usually spans the night.</p>
+    </section>
+
+    <section class="card">
+      <h2>Alerts this week</h2>
+      {% if c.alerts %}
+      <ul class="rlist">
+        {% for a in c.alerts %}<li><span>{{ a.when_text }}</span><b>{{ a.title }}</b></li>{% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted" style="margin-top: 8px">None about {{ c.name if r.multi else "drinking" }}.</p>
+      {% endif %}
+    </section>
+  </section>
+  {% endfor %}
+
+  <section class="sheet-data stack">
+    <section class="card">
+      <h2>How complete the data is</h2>
+      <ul class="rfacts">
+        <li><b>Days recorded: {{ r.days_recorded }} of {{ r.days_elapsed }}</b>{% if r.days_full != r.days_recorded %} ({{ r.days_full }} of them full days){% endif %}.
+          {% for d in r.days if d.status in ("partial", "none") %}{{ d.date.strftime("%a") }} {{ d.date.day }}: {{ d.why }}{{ "; " if not loop.last else ". " }}{% endfor %}
+          {% if r.coverage_known %}Whether the camera was on comes from the frame it saves every 10 minutes.{% else %}The camera's check-in frames for this week are no longer kept, so a day counts as recorded when at least one event was saved.{% endif %}</li>
+        <li><b>Events saved: {{ r.checks.events }}</b>, of which the model judged {{ r.checks.judged }}{% if r.checks.lost %}; {{ plural(r.checks.lost, "event") }} could not be judged before {{ "its" if r.checks.lost == 1 else "their" }} frames were deleted{% endif %}.</li>
+        <li><b>Checked by a person: {{ r.checks.checked }}</b>{% if r.checks.events %} ({{ (100 * r.checks.checked / r.checks.events) | percent }}){% endif %}.
+          {% if r.checks.checked %}The model's answer was corrected on {{ r.checks.corrected }}{% if r.checks.added or r.checks.removed %} ({% if r.checks.added %}{{ plural(r.checks.added, 'drink') }} it had missed added{% endif %}{{ ', ' if r.checks.added and r.checks.removed }}{% if r.checks.removed %}{{ plural(r.checks.removed, 'mistaken drink') }} removed{% endif %}){% endif %}.{% else %}Every number here rests on the model alone.{% endif %}</li>
+        <li><b>Drinking events counted: {{ r.checks.drinks_checked + r.checks.drinks_model_only }}</b>: {{ r.checks.drinks_checked }} confirmed by a person, {{ r.checks.drinks_model_only }} on the model's word alone.</li>
+        {% if r.cameras | length > 1 %}<li><b>Cameras:</b> {% for cam in r.cameras %}{{ cam.name }}{% if cam.bowl %} ({{ cam.bowl }}){% endif %}, {{ plural(cam.events, "event") }}{{ "; " if not loop.last else "." }}{% endfor %}</li>{% endif %}
+      </ul>
+      {% if r.system_alerts %}
+      <p class="rsub">Trouble with the camera or the model this week</p>
+      <ul class="rlist">
+        {% for a in r.system_alerts %}<li><span>{{ a.when_text }}</span><b>{{ a.title }}</b></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+
+    <section class="card rnotes">
+      <h2>How to read these numbers</h2>
+      <ul class="rfacts">
+        <li><b>A drink</b> is one stretch of drinking at the bowl as the camera saw it. Pauses shorter than {{ r.session_gap_s | number }} seconds do not split it in two.</li>
+        <li><b>Drinking time is an estimate.</b> It is the time between the first and the last camera frame labelled as drinking (two frames a second). It has not been checked against a stopwatch, and it is not an amount of water. Use it to compare one week with another, not as a measurement.</li>
+        <li><b>Only this bowl is watched.</b> Water from anywhere else (a tap, another bowl without a camera, wet food) is not in these numbers.</li>
+        <li><b>Averages use full days</b>: not the day recording began, a day still in progress, or a day the camera was mostly off.</li>
+      </ul>
+    </section>
+  </section>
+</article>
+{% endblock %}
