@@ -1,0 +1,56 @@
+# Try the site on any machine, with made-up data:
+#
+#   docker compose up --build
+#
+# then open http://localhost:8000 and sign in as "demo" with "demo-password".
+# The data lives in the volume polo-data; `docker compose down -v` removes it.
+#
+# The worker is only useful with real events and a model to ask, so it is
+# behind a profile:
+#
+#   POLO_OLLAMA_URL=http://192.168.1.20:11434 docker compose --profile worker up --build
+#
+# Set TZ (for example TZ=America/Los_Angeles) to see days in your own time zone.
+
+services:
+  # Runs once: fills an empty volume with three weeks of made-up drinking.
+  seed:
+    build: .
+    command: ["sh", "-c", "test -f /data/polo.db || python -m polo.seed --admin demo:demo-password"]
+    volumes:
+      - polo-data:/data
+    restart: "no"
+
+  web:
+    build: .
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    ports:
+      - "${POLO_PORT:-8000}:8000"
+    environment:
+      TZ: "${TZ:-UTC}"    # "today" on the site follows this time zone
+    volumes:
+      - polo-data:/data
+    restart: unless-stopped
+
+  worker:
+    profiles: ["worker"]
+    build: .
+    command: ["python", "-m", "polo.worker"]
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      TZ: "${TZ:-UTC}"
+      POLO_OLLAMA_URL: "${POLO_OLLAMA_URL:-http://host.docker.internal:11434}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # so the default address also works on Linux
+    healthcheck:
+      disable: true     # the image's check asks the website, which is not in this container
+    volumes:
+      - polo-data:/data
+    restart: unless-stopped
+
+volumes:
+  polo-data:

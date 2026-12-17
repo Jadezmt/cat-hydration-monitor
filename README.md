@@ -102,15 +102,24 @@ Other measurements, all on the development machine with the real model:
 |---|---|
 | `pi/capture.py` | Motion capture on the Pi. Standard library, Pillow and GStreamer only. |
 | `pi/uploader.py` | Sends a second camera's events to the hub. Standard library only. |
+| `pi/release.py` | Switches the Pi to a new release and rolls back one that is not healthy. Standard library only. |
 | `polo/` | The app: schema, judging pipeline, worker, alerts, reports and the website (`polo/web/`). |
 | `polo/eval/` | The model comparison harness. Runs on the development machine against a copy of the data. |
 | `scripts/` | Deploying to the Pi, pulling data for development, and a simulated second camera. |
-| `tests/` | 558 tests. They need no camera, no Pi and no model. |
+| `tests/` | 582 tests. They need no camera, no Pi and no model. |
 | `reports/` | Output of the model comparison. |
 
 ## Running it
 
-The website runs anywhere with Python 3.12 or newer, on made-up data:
+With Docker, one command starts the site on three weeks of made-up data:
+
+```
+docker compose up --build
+```
+
+Then open `http://localhost:8000` and sign in as `demo` with `demo-password`.
+
+Without Docker, the website runs anywhere with Python 3.12 or newer:
 
 ```
 python3 -m venv .venv
@@ -119,7 +128,7 @@ POLO_DATA_DIR=/tmp/polo-dev .venv/bin/python -m polo.seed --admin demo:demo-pass
 POLO_DATA_DIR=/tmp/polo-dev .venv/bin/uvicorn polo.web.app:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Then open `http://127.0.0.1:8000` and sign in as `demo` with `demo-password`.
+Then open `http://127.0.0.1:8000` and sign in with the same account.
 
 Run the tests:
 
@@ -132,6 +141,18 @@ The real system needs three things:
 1. A Raspberry Pi with a USB camera, running `pi/capture.py`, `python -m polo.worker` and the website. The header of `scripts/deploy_pi.sh` lists the cron entries that keep them alive.
 2. A machine with Ollama and a vision model, reachable from the Pi. Set `POLO_OLLAMA_URL` if it is not at the address in `polo/config.py`.
 3. For email alerts, an SMTP account entered on the website's alert settings page.
+
+## Deploying to the Pi
+
+`scripts/deploy_pi.sh` runs the tests, copies the new code beside the running code, and hands over to `pi/release.py` on the Pi, which:
+
+1. stops the worker and the website and takes the lock files cron uses, so cron cannot start anything halfway through;
+2. copies the database while nothing is writing to it;
+3. swaps the code and runs the migrations as a step of their own;
+4. starts both processes and asks `/healthz` whether the site is up, on this release, with the schema the code expects;
+5. if any of that fails, swaps the old code back, restores the database copy if the schema had been changed, and checks that the old release answers.
+
+Unchanged files are hard links to the live ones, so a deploy writes only what changed to the SD card. `scripts/deploy_pi.sh --rollback` returns to the previous release by hand, and `--status` shows what is live.
 
 ## History
 
