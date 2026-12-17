@@ -459,8 +459,8 @@ class Release:
 
     def status(self) -> int:
         lay = self.layout
-        self.say(f"live:     {release_of(lay.live) or 'unknown'}")
-        self.say(f"previous: {release_of(lay.prev) or 'none'}")
+        self.say(f"live:     {release_of(lay.live) or 'unnamed'}")
+        self.say(f"previous: {release_of(lay.prev) or ('unnamed' if lay.prev.is_dir() else 'none')}")
         self.say(f"schema:   {schema_of(lay.db)}")
         for s in self.services:
             self.say(f"{s.name + ':':9} {'running' if _pids(s.pattern) else 'NOT RUNNING'}")

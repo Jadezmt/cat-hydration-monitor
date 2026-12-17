@@ -349,3 +349,8 @@ def test_status_reports_without_changing_anything(pi):
     text = "\n".join(pi.said)
     assert "live:     r2" in text and "previous: r1" in text and "schema:   1" in text
     assert "worker:   running" in text and "/healthz: 200" in text and "backup:" in text
+    # A release from before releases had names is still shown as being there.
+    (pi.root / "polo.prev" / "RELEASE").unlink()
+    pi.said.clear()
+    pi.tool().status()
+    assert "previous: unnamed" in pi.said
