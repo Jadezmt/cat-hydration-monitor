@@ -13,7 +13,8 @@ from PIL import Image
 from starlette.routing import Mount
 
 from polo import auth, db
-from polo.web import (alerts_routes, auth_routes, cats_routes, deps, devices_routes, live_routes,
+from polo.web import (alerts_routes, auth_routes, cats_routes, deps, devices_routes, health_routes,
+                      live_routes,
                       reports_routes, shadow_routes)
 from polo.web import api as device_api
 from polo.web import routes as page_routes
@@ -108,6 +109,8 @@ ROUTERS = (auth_routes.public, auth_routes.private, page_routes.router) + FEATUR
 # The cameras' API is the one router that is not behind a sign-in: every route
 # of it must check a device token instead (tests/test_api.py).
 DEVICE_API = device_api.router
+# The health check answers anyone, and so may say nothing about the household.
+HEALTH = health_routes.router
 
 
 def api_routes() -> list[APIRoute]:
@@ -131,7 +134,9 @@ def protected_routes(app=None):
 def test_only_the_sign_in_pages_and_static_files_are_public(site):
     """Guards the allow-list itself: a new route that forgets require_user
     fails the next test; a new public route has to be added here on purpose."""
-    known = {r.path for r in api_routes()} | {r.path for r in DEVICE_API.routes}
+    known = ({r.path for r in api_routes()} | {r.path for r in DEVICE_API.routes}
+             | {r.path for r in HEALTH.routes})
+    assert {r.path for r in HEALTH.routes} == {"/healthz"}
     assert {r.path for r in auth_routes.public.routes} == PUBLIC_PATHS
     for entry in site.app.routes:       # the app serves our three routers, /static, nothing else
         if isinstance(entry, Mount):
@@ -139,7 +144,7 @@ def test_only_the_sign_in_pages_and_static_files_are_public(site):
         elif isinstance(entry, APIRoute):
             assert entry.path in known
         else:
-            assert getattr(entry, "original_router", None) in ROUTERS + (DEVICE_API,), entry
+            assert getattr(entry, "original_router", None) in ROUTERS + (DEVICE_API, HEALTH), entry
     for router in (auth_routes.private, page_routes.router) + FEATURE_ROUTERS:
         assert any(d.dependency is deps.require_user for d in router.dependencies)
     assert len(list(protected_routes())) >= 25
@@ -171,6 +176,38 @@ def test_every_route_refuses_anonymous_access(site):
     anonymous.cookies.set(deps.SESSION_COOKIE, "not-a-real-token")
     assert anonymous.get("/").status_code == 401
     assert anonymous.get("/media/events/2026-12-01/1800000000/f_0000.jpg").status_code == 401
+
+
+def test_health_check_answers_anyone_and_tells_nothing_about_the_household(site):
+    site.add_user(*ADMIN, admin=True)
+    site.add_event(1_800_000_000.0)
+    db.set_setting(site.conn, "judge_model", SECRET_MODEL)
+    db.set_status(site.conn, "worker_last_run", "2026-12-01T10:00:00+00:00")
+    reply = site.client().get("/healthz")
+    assert reply.status_code == 200
+    body = reply.json()
+    assert set(body) == {"status", "release", "schema", "schema_expected", "worker_last_run_age_s"}
+    assert body["status"] == "ok" and body["schema"] == len(db.MIGRATIONS) == body["schema_expected"]
+    assert body["worker_last_run_age_s"] > 0
+    for private in (SECRET_NOTE, SECRET_MODEL, ADMIN[0], "events/"):
+        assert private not in reply.text
+    assert reply.headers["cache-control"] == "no-store"
+    # Before the worker has ever run there is simply no age.
+    with site.conn:
+        site.conn.execute("DELETE FROM status")
+    assert site.client().get("/healthz").json()["worker_last_run_age_s"] is None
+
+
+def test_health_check_fails_when_the_code_expects_a_newer_schema(site, monkeypatch):
+    """What a deploy sees when the migration did not run: not "ok", so the
+    release is rolled back instead of serving pages that will break."""
+    assert site.client().get("/healthz").status_code == 200
+    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS + ["SELECT 1;"])
+    # Connections the site already holds were migrated by the old list.
+    reply = site.client().get("/healthz")
+    assert reply.status_code == 503
+    assert reply.json()["status"] == "schema"
+    assert reply.json()["schema"] == reply.json()["schema_expected"] - 1
 
 
 def test_expired_and_revoked_sessions_are_refused(site, admin):

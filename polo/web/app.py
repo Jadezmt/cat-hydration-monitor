@@ -23,8 +23,8 @@ from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import config
-from . import (alerts_routes, api, auth_routes, cats_routes, deps, devices_routes, live_routes,
-               reports_routes, routes, shadow_routes)
+from . import (alerts_routes, api, auth_routes, cats_routes, deps, devices_routes, health_routes,
+               live_routes, reports_routes, routes, shadow_routes)
 
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
@@ -81,6 +81,7 @@ def create_app(db_path: Path | str | None = None, data_dir: Path | str | None = 
     # Static files hold nothing private (styles, scripts, icons) and the
     # sign-in page needs them, so they are the one thing served to anyone.
     app.mount("/static", StaticFiles(directory=deps.STATIC_DIR), name="static")
+    app.include_router(health_routes.router)    # no sign-in: see the module
     app.include_router(auth_routes.public)
     app.include_router(auth_routes.private)
     app.include_router(routes.router)
