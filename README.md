@@ -4,7 +4,7 @@
 
 A camera at the water bowl that tells me how much my cat Polo drinks (the site calls itself Polo Water). A Raspberry Pi records every visit to the bowl, a small vision-language model running on a PC at home decides whether the cat drank, and a website on the Pi shows today's drinking against a normal day, sends an email when something looks wrong, and prints a weekly report.
 
-Everything runs on the home network. No video leaves the house, no model was trained, and no hosted API is used.
+Everything runs on machines at home. No video is sent to a cloud service, no model was trained, and no hosted API is used.
 
 ![The home page while the cat drinks: a live banner appears, then the day's count goes from 0 to 1](docs/img/live-demo.gif)
 
@@ -110,7 +110,7 @@ Other measurements, all on the development machine with the real model:
 | `polo/` | The app: schema, judging pipeline, worker, alerts, reports and the website (`polo/web/`). |
 | `polo/eval/` | The model comparison harness. Runs on the development machine against a copy of the data. |
 | `scripts/` | Deploying to the Pi, pulling data for development, and a simulated second camera. |
-| `tests/` | 582 tests. They need no camera, no Pi and no model. |
+| `tests/` | 585 tests. They need no camera, no Pi and no model. |
 | `reports/` | Output of the model comparison. |
 | `legacy/` | The 2023 version. Kept for reference; nothing above uses it. |
 
@@ -158,6 +158,27 @@ The real system needs three things:
 5. if any of that fails, swaps the old code back, restores the database copy if the schema had been changed, and checks that the old release answers.
 
 Unchanged files are hard links to the live ones, so a deploy writes only what changed to the SD card. `scripts/deploy_pi.sh --rollback` returns to the previous release by hand, and `--status` shows what is live.
+
+## Reaching it from outside the house
+
+At home the site is plain HTTP on the LAN. To open it from anywhere without opening a port on the router, the Pi can join a [Tailscale](https://tailscale.com) network, and `tailscale serve` puts the site behind HTTPS for the devices in that network only:
+
+```
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+sudo tailscale set --operator=$USER
+tailscale serve --bg 8000
+```
+
+MagicDNS and HTTPS certificates have to be switched on first, on the DNS page of the Tailscale admin console. The site is then at `https://<machine>.<tailnet>.ts.net` for every device signed in to the same network, and still at its LAN address at home. Pages travel encrypted between the Pi and those devices; nothing is published to the internet.
+
+What the app does for this:
+
+- **Cookies and HTTPS.** A request that arrived over HTTPS gets `Secure` cookies and a `Strict-Transport-Security` header. A request over the LAN gets neither, so both ways in keep working.
+- **The right address for the sign-in lockout.** `tailscale serve` passes requests on from `127.0.0.1` with the device's own address in `X-Forwarded-For`. uvicorn believes that header only from `127.0.0.1`, so the lockout counts each device separately, and a device on the LAN cannot claim another address or claim HTTPS.
+- **Links in emails.** The site's address is a setting on the alert settings page. Set it to the `ts.net` address and the links in alert emails open from outside too.
+
+One thing to know before switching HTTPS on: the certificate's name, `<machine>.<tailnet>.ts.net`, is recorded in the public Certificate Transparency logs, as every web certificate is. The site itself stays unreachable from outside the Tailscale network.
 
 ## History
 
