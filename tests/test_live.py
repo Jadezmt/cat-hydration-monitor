@@ -508,11 +508,14 @@ def test_stream_needs_a_sign_in(site):
     assert any(d.dependency is deps.require_user for d in live_routes.router.dependencies)
 
 
-def test_stream_sends_the_state_on_connect_then_pushes_changes(site):
+def test_stream_sends_the_state_on_connect_then_pushes_changes(site, monkeypatch):
+    # The changes have to land while the stream is open, and the timers start
+    # before it does: the gaps are wide so a slow machine still gets the order right.
+    monkeypatch.setattr(live_routes, "MAX_STREAM_S", 1.5)
     site.camera.open()
     site.publish("drinking")
     other = db.connect(site.db_path)            # the worker is another process
-    timers = [later(0.15, site.add_verdict, other), later(0.3, site.camera.close)]
+    timers = [later(0.5, site.add_verdict, other), later(1.0, site.camera.close)]
     r = site.client.get("/live/stream")
     for t in timers:
         t.join()
@@ -554,9 +557,10 @@ def test_with_several_cats_the_banner_does_not_name_one(site):
     assert '"A cat"' in site.client.get("/static/live.js").text
 
 
-def test_shadow_verdicts_are_signalled_apart_from_page_data(site):
+def test_shadow_verdicts_are_signalled_apart_from_page_data(site, monkeypatch):
+    monkeypatch.setattr(live_routes, "MAX_STREAM_S", 1.0)    # wide gaps, as above
     other = db.connect(site.db_path)
-    timer = later(0.15, site.add_verdict, other, "shadow")
+    timer = later(0.5, site.add_verdict, other, "shadow")
     messages = site.stream()
     timer.join()
     other.close()

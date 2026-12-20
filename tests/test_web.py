@@ -11,6 +11,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from PIL import Image
 from starlette.routing import Mount
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from polo import auth, db
 from polo.web import (alerts_routes, auth_routes, cats_routes, deps, devices_routes, health_routes,
@@ -284,7 +285,7 @@ def test_setup_creates_the_admin_once(site):
 
 # --- signing in --------------------------------------------------------------
 
-def test_login_sets_an_httponly_lax_cookie_without_secure(site):
+def test_login_over_plain_http_sets_an_httponly_lax_cookie_without_secure(site):
     site.add_user(*ADMIN, admin=True)
     client = site.client()
     r = sign_in(client)
@@ -306,6 +307,92 @@ def test_login_needs_the_form_token(site):
     r = client.post("/login", data={"username": ADMIN[0], "password": ADMIN[1]})
     assert r.status_code == 403 and deps.SESSION_COOKIE not in client.cookies
     assert site.conn.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
+
+
+# --- reached over HTTPS, through a proxy on the same machine -------------------
+#
+# `tailscale serve` ends HTTPS on the Pi and passes each request to 127.0.0.1
+# with X-Forwarded-For and X-Forwarded-Proto, keeping the Host header. uvicorn
+# applies the two headers with ProxyHeadersMiddleware when the connection comes
+# from 127.0.0.1 or ::1 (its default), so these tests wrap the app the same way.
+
+OUTSIDE = "polo.example.ts.net"
+FORWARDED = {"x-forwarded-proto": "https", "x-forwarded-for": "100.64.0.7"}
+
+
+def behind_uvicorn(site, from_addr: str) -> TestClient:
+    """A client whose requests reach the app the way uvicorn hands them over,
+    arriving from `from_addr`. Cookies are passed by hand in these tests: the
+    client itself speaks plain HTTP, as the proxy does, and would hold back a
+    Secure cookie."""
+    app = ProxyHeadersMiddleware(site.app, trusted_hosts="127.0.0.1,::1")
+    return TestClient(app, base_url=f"http://{OUTSIDE}", client=(from_addr, 40000),
+                      follow_redirects=False, cookies=None)
+
+
+def cookie(response, name: str) -> str:
+    return next(h for h in response.headers.get_list("set-cookie") if h.startswith(name + "="))
+
+
+def cookie_value(response, name: str) -> str:
+    return cookie(response, name).split(";")[0].split("=", 1)[1]
+
+
+def test_over_https_through_the_local_proxy_cookies_are_secure(site):
+    site.add_user(*ADMIN, admin=True)
+    proxy = behind_uvicorn(site, "127.0.0.1")
+    page = proxy.get("/login", headers=FORWARDED)
+    assert page.headers["strict-transport-security"] == "max-age=31536000"
+    assert "secure" in cookie(page, deps.PRE_COOKIE).lower()
+    proxy.cookies.clear()
+    r = proxy.post("/login", headers={
+        **FORWARDED, "origin": f"https://{OUTSIDE}",
+        "cookie": f"{deps.PRE_COOKIE}={cookie_value(page, deps.PRE_COOKIE)}"},
+        data={"username": ADMIN[0], "password": ADMIN[1], "csrf_token": form_token(page.text)})
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    flags = cookie(r, deps.SESSION_COOKIE).lower()
+    assert "secure" in flags and "httponly" in flags and "samesite=lax" in flags
+    # The session works on the next request, and the address on record is the
+    # device's own, not the proxy's.
+    proxy.cookies.clear()
+    home = proxy.get("/", headers={
+        **FORWARDED, "cookie": f"{deps.SESSION_COOKIE}={cookie_value(r, deps.SESSION_COOKIE)}"})
+    assert home.status_code == 200
+    assert [row[0] for row in site.conn.execute("SELECT ip FROM login_attempts")] == ["100.64.0.7"]
+
+
+def test_through_the_proxy_a_lockout_follows_the_device_not_the_proxy(site, monkeypatch):
+    monkeypatch.setattr(auth, "MAX_FAILS_PER_USER", 1000)    # leave only the per-address limit
+    site.add_user(*ADMIN, admin=True)
+    proxy = behind_uvicorn(site, "127.0.0.1")
+
+    def attempt(device: str, name: str):
+        proxy.cookies.clear()
+        headers = {"x-forwarded-proto": "https", "x-forwarded-for": device}
+        page = proxy.get("/login", headers=headers)
+        proxy.cookies.clear()
+        return proxy.post("/login", headers={
+            **headers, "cookie": f"{deps.PRE_COOKIE}={cookie_value(page, deps.PRE_COOKIE)}"},
+            data={"username": name, "password": "wrong", "csrf_token": form_token(page.text)})
+
+    for i in range(auth.MAX_FAILS_PER_IP):
+        assert attempt("100.64.0.7", f"name{i}").status_code == 401
+    assert attempt("100.64.0.7", "another").status_code == 429     # that device now waits
+    assert attempt("100.64.0.8", "another").status_code == 401     # a second device does not
+
+
+def test_a_device_on_the_lan_cannot_claim_https_or_another_address(site):
+    site.add_user(*ADMIN, admin=True)
+    lan = behind_uvicorn(site, "192.168.6.50")
+    page = lan.get("/login", headers=FORWARDED)
+    assert "strict-transport-security" not in page.headers
+    assert "secure" not in cookie(page, deps.PRE_COOKIE).lower()
+    lan.cookies.clear()
+    r = lan.post("/login", headers={
+        **FORWARDED, "cookie": f"{deps.PRE_COOKIE}={cookie_value(page, deps.PRE_COOKIE)}"},
+        data={"username": ADMIN[0], "password": ADMIN[1], "csrf_token": form_token(page.text)})
+    assert r.status_code == 303 and "secure" not in cookie(r, deps.SESSION_COOKIE).lower()
+    assert [row[0] for row in site.conn.execute("SELECT ip FROM login_attempts")] == ["192.168.6.50"]
 
 
 def test_unknown_user_and_wrong_password_get_the_same_answer(site):
