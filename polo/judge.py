@@ -189,7 +189,7 @@ PROMPTS: dict[str, Strategy] = {s.id: s for s in (
              "all frames in one call, scene description and visual cues for each class"),
 )}
 
-# Chosen by the comparison run cmp-1212 (2026-12-13, see PLAN.md): the best
+# Chosen by the comparison run cmp-1212 (2026-12-13, see reports/cmp-1212): the best
 # prompt for both models, and with qwen3.5:4b it raised no false drinking alarm.
 DEFAULT_PROMPT = "frame-short-v1"
 
