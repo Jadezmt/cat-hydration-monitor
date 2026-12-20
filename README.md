@@ -6,9 +6,9 @@ A camera at the water bowl that tells me how much my cat Polo drinks (the site c
 
 Everything runs on the home network. No video leaves the house, no model was trained, and no hosted API is used.
 
-![Home page with the live banner and two alerts](docs/img/home.png)
+![The home page while the cat drinks: a live banner appears, then the day's count goes from 0 to 1](docs/img/live-demo.gif)
 
-*The home page. This picture was rendered on the development machine from a copy of the Pi's database, which is why the camera shows as quiet.*
+*One visit to the bowl, played several times faster than it happened. A visit recorded by the Pi was replayed at its real speed on the development machine, against a copy of the Pi's database; the worker, the model and the website are the real ones. The banner appeared about 5 seconds after the first frame, and the page updated itself when the visit ended.*
 
 ## Why
 
@@ -50,6 +50,10 @@ flowchart LR
 | **Several cameras** | Another Pi can upload its events with a device token. Uploads are idempotent, so a retry after a dropped connection stores nothing twice. |
 | **Several cats** | With more than one cat, a separate model call says which cat an event shows, and every statistic can be split by cat. |
 | **Accounts** | Sign-in with scrypt password hashes, server-side sessions, CSRF tokens and a lockout after repeated failures. |
+
+![Home page with the live banner and two alerts](docs/img/home.png)
+
+*The home page with two alerts raised. This picture was rendered on the development machine from a copy of the Pi's database, which is why the camera shows as quiet.*
 
 ![Analytics page](docs/img/analytics.png)
 
@@ -108,6 +112,7 @@ Other measurements, all on the development machine with the real model:
 | `scripts/` | Deploying to the Pi, pulling data for development, and a simulated second camera. |
 | `tests/` | 582 tests. They need no camera, no Pi and no model. |
 | `reports/` | Output of the model comparison. |
+| `legacy/` | The 2023 version. Kept for reference; nothing above uses it. |
 
 ## Running it
 
@@ -156,7 +161,7 @@ Unchanged files are hard links to the live ones, so a deploy writes only what ch
 
 ## History
 
-The first version, from 2023, fine-tuned an EfficientNet B4 on drink / not-drink photos and streamed video from the Pi to a cloud GPU over a socket. Its files are still at the top of the repository (`main.py`, `prediction.py`, `sender.py`, `receiver.py`, `gradio.py`, `checkpoint/`, `data/`) and are kept for reference only.
+The first version, from 2023, fine-tuned an EfficientNet B4 on drink / not-drink photos and streamed video from the Pi to a cloud GPU over a socket. Its files are in [`legacy/`](legacy/) and are kept for reference only.
 
 In December 2026 the project was rebuilt around a local vision-language model, which removed the training data, the cloud server and the video stream leaving the house. Everything described above is the rebuilt version.
 
