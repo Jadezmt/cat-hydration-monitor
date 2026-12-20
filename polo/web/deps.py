@@ -96,8 +96,24 @@ def get_conn(request: Request) -> Iterator[sqlite3.Connection]:
         pool.release(conn)
 
 
+# BEHIND A PROXY
+#
+# On the home LAN the site is reached directly, over plain HTTP. From outside
+# it is reached through `tailscale serve`, which ends HTTPS on the Pi and
+# passes the request to 127.0.0.1 with X-Forwarded-For and X-Forwarded-Proto.
+# uvicorn applies those two headers itself, and only when the connection comes
+# from 127.0.0.1 (its --forwarded-allow-ips default), so a device on the LAN
+# cannot claim another address or claim HTTPS. By the time a request reaches
+# this code, its client address and its scheme are the real ones either way.
+
 def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
+
+
+def is_https(request: Request) -> bool:
+    """Whether the browser reached the site over HTTPS. Cookies set on such a
+    request are marked Secure, so the browser never sends them over plain HTTP."""
+    return request.url.scheme == "https"
 
 
 def same_origin(request: Request) -> bool:

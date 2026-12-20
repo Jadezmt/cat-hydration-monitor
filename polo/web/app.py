@@ -52,6 +52,9 @@ class SecurityHeaders:
                 headers.setdefault("X-Content-Type-Options", "nosniff")
                 headers.setdefault("X-Frame-Options", "DENY")
                 headers.setdefault("Referrer-Policy", "same-origin")
+                if scope.get("scheme") == "https":
+                    # Reached over HTTPS: tell the browser to keep using it for this name.
+                    headers.setdefault("Strict-Transport-Security", "max-age=31536000")
                 headers.setdefault("Cache-Control",
                                    "public, max-age=604800" if static else "no-store")
             await send(message)

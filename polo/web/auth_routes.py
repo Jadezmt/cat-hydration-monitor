@@ -34,10 +34,9 @@ def _safe_next(target: str | None) -> str:
     return "/"
 
 
-def _start_session(response, token: str) -> None:
-    # No Secure flag: the site is served over plain HTTP on the home LAN.
+def _start_session(request: Request, response, token: str) -> None:
     response.set_cookie(deps.SESSION_COOKIE, token, max_age=auth.SESSION_LIFETIME_S,
-                        httponly=True, samesite="lax", path="/")
+                        httponly=True, samesite="lax", path="/", secure=deps.is_https(request))
     response.delete_cookie(deps.PRE_COOKIE, path="/")
 
 
@@ -46,7 +45,7 @@ def _public_form(request: Request, name: str, status_code: int = 200, **context)
     response = templates.TemplateResponse(request, name, {**context, "csrf": token},
                                           status_code=status_code)
     response.set_cookie(deps.PRE_COOKIE, token, httponly=True, samesite="lax", path="/",
-                        max_age=3600)
+                        max_age=3600, secure=deps.is_https(request))
     return response
 
 
@@ -77,7 +76,7 @@ def setup(request: Request, conn: sqlite3.Connection = Depends(get_conn),
     token = auth.create_session(conn, user_id, deps.client_ip(request),
                                 request.headers.get("user-agent"))
     response = RedirectResponse("/", 303)
-    _start_session(response, token)
+    _start_session(request, response, token)
     return response
 
 
@@ -106,7 +105,7 @@ def login(request: Request, conn: sqlite3.Connection = Depends(get_conn),
                         request.headers.get("user-agent"))
     if result.ok:
         response = RedirectResponse(next, 303)
-        _start_session(response, result.token)
+        _start_session(request, response, result.token)
         return response
     if result.reason == "locked":
         minutes = max(int(result.retry_after_s // 60) + 1, 1)
