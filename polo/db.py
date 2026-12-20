@@ -267,7 +267,7 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 30000")
     if str(path) != ":memory:":
-        conn.execute("PRAGMA journal_mode = WAL")  # the worker and the website share the file
+        _use_wal(conn)  # the worker and the website share the file
         # With WAL this cannot corrupt the file; a power cut may lose the last
         # commits. It saves an fsync per commit, which the SD card pays for.
         conn.execute("PRAGMA synchronous = NORMAL")
@@ -275,10 +275,43 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     return conn
 
 
+def _use_wal(conn: sqlite3.Connection, patience_s: float = 10.0) -> None:
+    """Switching a new file to WAL needs the file to itself for a moment, and
+    SQLite answers "locked" at once instead of waiting as it does for a write.
+    That happens when two processes open a brand-new database together, so
+    this waits for them."""
+    deadline = time.monotonic() + patience_s
+    while True:
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
+def schema_version(conn: sqlite3.Connection) -> int:
+    return conn.execute("PRAGMA user_version").fetchone()[0]
+
+
 def migrate(conn: sqlite3.Connection) -> None:
-    version = conn.execute("PRAGMA user_version").fetchone()[0]
-    for i, script in enumerate(MIGRATIONS[version:], start=version + 1):
-        conn.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {i};\nCOMMIT;")
+    """Brings the database up to the newest schema, one migration at a time.
+
+    The worker and the website may both start on an old database at the same
+    moment. Each migration takes the write lock before its first statement, so
+    the second process waits; when its turn comes its copy of the migration
+    fails on what already exists, and it sees from the version that the work
+    is done."""
+    while (version := schema_version(conn)) < len(MIGRATIONS):
+        try:
+            conn.executescript(f"BEGIN IMMEDIATE;\n{MIGRATIONS[version]}\n"
+                               f"PRAGMA user_version = {version + 1};\nCOMMIT;")
+        except sqlite3.Error:
+            if conn.in_transaction:
+                conn.rollback()
+            if schema_version(conn) <= version:     # nobody else applied it: a real failure
+                raise
 
 
 def get_setting(conn: sqlite3.Connection, key: str, default: str | None = None) -> str | None:

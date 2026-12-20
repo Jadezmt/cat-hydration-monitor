@@ -1,0 +1,7 @@
+# Only requirements.txt and polo/ go into the image.
+*
+!requirements.txt
+!polo/
+polo/eval/
+**/__pycache__/
+**/.DS_Store

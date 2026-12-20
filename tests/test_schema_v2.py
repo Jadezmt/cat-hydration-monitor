@@ -151,3 +151,62 @@ def test_single_calls_use_the_judges_request_settings(monkeypatch, tmp_path):
         judge.ask_json("m", "q", [frame], {"type": "object"})
     with pytest.raises(judge.JudgeError, match="no_frames"):
         judge.ask_json("m", "q", [tmp_path / "missing.jpg"], {"type": "object"})
+
+
+# --- migrating safely --------------------------------------------------------
+
+def test_two_processes_starting_on_an_old_database_both_come_up(tmp_path):
+    """The worker and the website are started together after a deploy."""
+    import threading
+    for attempt in range(8):
+        path = tmp_path / f"race{attempt}.db"
+        barrier, errors, versions = threading.Barrier(2), [], []
+
+        def start():
+            try:
+                barrier.wait(timeout=5)
+                conn = db.connect(path)
+                versions.append(db.schema_version(conn))
+                conn.close()
+            except Exception as e:      # noqa: BLE001 - the test reports whatever went wrong
+                errors.append(e)
+
+        threads = [threading.Thread(target=start) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=30)
+        assert errors == []
+        assert versions == [len(db.MIGRATIONS)] * 2
+
+
+def test_a_migration_already_applied_by_another_process_is_not_an_error(tmp_path):
+    """This process read version 1, then waited for the lock while the other
+    one migrated. Its own copy of migration 2 fails; the version says why."""
+    conn = v1(tmp_path)
+    conn.commit()
+    other = db.connect(tmp_path / "polo.db")          # migrates to the newest schema
+    assert db.schema_version(other) == len(db.MIGRATIONS)
+    real, calls = db.schema_version, []
+
+    def stale_once(c):
+        calls.append(1)
+        return 1 if len(calls) == 1 else real(c)
+
+    try:
+        db.schema_version = stale_once
+        db.migrate(conn)                              # must not raise
+    finally:
+        db.schema_version = real
+    assert db.schema_version(conn) == len(db.MIGRATIONS)
+    assert not conn.in_transaction
+
+
+def test_a_migration_that_fails_changes_nothing(tmp_path, monkeypatch):
+    conn = db.connect(tmp_path / "polo.db")
+    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS + [
+        "CREATE TABLE half_done(id INTEGER); INSERT INTO no_such_table VALUES(1);"])
+    with pytest.raises(sqlite3.Error):
+        db.migrate(conn)
+    assert db.schema_version(conn) == len(db.MIGRATIONS) - 1
+    assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'half_done'").fetchone()[0] == 0

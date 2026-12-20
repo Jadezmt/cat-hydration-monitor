@@ -30,3 +30,30 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the image and start the site with made-up data
+        run: |
+          docker compose build --build-arg RELEASE="${GITHUB_SHA::7}"
+          docker compose up -d
+      - name: Wait for the container's health check
+        run: |
+          for i in $(seq 1 60); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q web)" 2>/dev/null || true)"
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker compose ps -a
+          [ "$status" = healthy ]
+      - name: The site answers, on the release that was built
+        run: |
+          curl -fsS http://127.0.0.1:8000/healthz | tee healthz.json
+          grep -q "\"release\":\"${GITHUB_SHA::7}\"" healthz.json
+          curl -fsS -o /dev/null http://127.0.0.1:8000/login
+      - name: Logs, if something went wrong
+        if: failure()
+        run: docker compose logs
