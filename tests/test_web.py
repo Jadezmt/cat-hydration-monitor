@@ -995,8 +995,10 @@ def test_seed_fills_a_site_that_every_page_can_show(tmp_path, monkeypatch):
         seed.seed(data, data / "polo.db", days=1, force=True, log=quiet)
     assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == summary["events"]
     (data / seed.MARKER).write_text("")
-    again = seed.seed(data, data / "polo.db", days=1, force=True, log=quiet)
-    assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == again["events"]
+    # Two days, not one: just after midnight a single day holds no events yet, and the
+    # pages below need at least one.
+    again = seed.seed(data, data / "polo.db", days=2, force=True, log=quiet)
+    assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == again["events"] > 0
     assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1    # accounts are kept
     conn.close()
 

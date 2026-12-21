@@ -159,6 +159,8 @@ The real system needs three things:
 
 Unchanged files are hard links to the live ones, so a deploy writes only what changed to the SD card. `scripts/deploy_pi.sh --rollback` returns to the previous release by hand, and `--status` shows what is live.
 
+The manual rollback was tried on the running Pi on 20 December 2026: one `--rollback` to the release before, then a second one to come back. Each took the site and the worker down for about 1 second, both came back up each time, and the database held the same 792 events, 49 drinks and 435 labels before and after. Step 5, the automatic swap back from a release that fails its health check, is covered by the tests only; it has not yet happened on the Pi.
+
 ## Reaching it from outside the house
 
 At home the site is plain HTTP on the LAN. To open it from anywhere without opening a port on the router, the Pi can join a [Tailscale](https://tailscale.com) network, and `tailscale serve` puts the site behind HTTPS for the devices in that network only:
