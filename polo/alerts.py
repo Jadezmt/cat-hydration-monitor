@@ -20,8 +20,12 @@ on, there is one row and one message. The rules:
                    camera_quiet:dev<id>:<its last sign of life>: once per outage.
   judging_stopped  the model server has been unusable for
                    alert_judge_stopped_min minutes (default 60, 0 = off) while
-                   events wait. Key judging_stopped:<when it last worked>:
-                   once per outage.
+                   events wait. Key judging_stopped:<when it last worked>,
+                   and judging_stopped:<when it last worked>:d<n> once on each
+                   further day the same outage lasts (REPEAT_OUTAGE_S): while
+                   it lasts no drink is counted and the two drinking rules
+                   wait, so one message on the first day must not be the
+                   only one.
   weekly_report    raised by polo.reports. test: the "send a test message" button.
 
 What keeps the two drinking rules from crying wolf:
@@ -95,6 +99,8 @@ DEFAULT_NIGHT = notify.parse_quiet(notify.DEFAULT_QUIET_HOURS)
 
 DEFAULT_CAMERA_QUIET_MIN = 45.0     # settings key alert_camera_quiet_min
 DEFAULT_JUDGE_STOPPED_MIN = 60.0    # settings key alert_judge_stopped_min
+# A model outage that goes on is reported again this often.
+REPEAT_OUTAGE_S = 24 * 3600.0
 # The capture script saves a heartbeat frame every 10 minutes. Two frames
 # further apart than this were separated by an outage.
 MAX_BEAT_GAP_S = 30 * 60.0
@@ -368,13 +374,20 @@ def _judge_rule(conn: sqlite3.Connection, limit_min: float, now: float) -> list[
         or status["ollama_last_error"]["updated_ts"]
     if now - since < limit_min * 60:
         return []
+    # The first message keeps the key it always had; each further day of the
+    # same outage, counted from when that first message was due, gets its own.
+    # A worker that was away for days reports the day it is, not one message
+    # for each day it missed.
+    day = int((now - since - limit_min * 60) // REPEAT_OUTAGE_S)
     return [Found(
-        "judging_stopped", f"judging_stopped:{int(since)}",
-        "New events are not being judged",
+        "judging_stopped", f"judging_stopped:{int(since)}" + (f":d{day}" if day else ""),
+        "New events are still not being judged" if day else "New events are not being judged",
         f"The model on the PC has not answered since {_when(since, now).removeprefix('at ')} "
         f"({duration(now - since)}). {plural(pending, 'event')} "
         f"{'is' if pending == 1 else 'are'} waiting; until the PC is back, new drinks are not "
-        f"counted. Nothing is lost: they are judged when it returns. Last error: {error[:160]}")]
+        f"counted. Nothing is lost: they are judged when it returns. Last error: {error[:160]}"
+        + (" This reminder comes once a day for as long as the PC stays out of reach."
+           if day else ""))]
 
 
 def _unnamed_today(conn: sqlite3.Connection, today: dict, now: float) -> tuple[int, float]:

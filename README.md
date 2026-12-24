@@ -42,7 +42,7 @@ flowchart LR
 |---|---|
 | **Home page** | Drinks today against a normal day at this hour, a timeline of the day, and the latest drinks with a picture of each. |
 | **Live status** | While something is at the bowl the worker labels the newest frame, and every open page shows a banner within a few seconds (Server-Sent Events). |
-| **Alerts** | Low intake, a long gap without a drink, a silent camera, or a model that has stopped answering. Each is raised once and sent by email, with quiet hours at night. |
+| **Alerts** | Low intake, a long gap without a drink, a silent camera, or a model that has stopped answering. Each is raised once and sent by email, with quiet hours at night; a model outage that lasts is reported again once a day. |
 | **Weekly report** | A printable page for each week, with a summary mailed on Monday morning. |
 | **Analytics** | Drinks per day, time of day, length of a drink, visits that ended without drinking, and how often the model was right. |
 | **Labelling** | Verdicts can be confirmed or corrected next to the model's answer, or labelled blind on a page that never shows it. |
@@ -110,7 +110,7 @@ Other measurements, all on the development machine with the real model:
 | `polo/` | The app: schema, judging pipeline, worker, alerts, reports and the website (`polo/web/`). |
 | `polo/eval/` | The model comparison harness. Runs on the development machine against a copy of the data. |
 | `scripts/` | Deploying to the Pi, pulling data for development, and a simulated second camera. |
-| `tests/` | 585 tests. They need no camera, no Pi and no model. |
+| `tests/` | 586 tests. They need no camera, no Pi and no model. |
 | `reports/` | Output of the model comparison. |
 | `legacy/` | The 2023 version. Kept for reference; nothing above uses it. |
 

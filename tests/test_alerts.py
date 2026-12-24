@@ -482,6 +482,30 @@ def test_judging_stopped_once_per_outage_and_only_with_events_waiting(home):
     assert len(home.rows()) == 1
 
 
+def test_a_judging_outage_that_lasts_is_reported_again_once_a_day(home):
+    last_ok = datetime.fromtimestamp(at(9)).astimezone().isoformat(timespec="seconds")
+    first = f"judging_stopped:{int(at(9))}"
+    status(home, "ollama_last_ok", last_ok)
+    status(home, "ollama_last_error", "ConnectTimeout: timed out", at(9, 1))
+    status(home, "queue_pending", 3)
+    home.run(at(9), at(9, 55, day=1))
+    assert home.keys() == [first]                  # a day from the first message: only that one
+    home.run(at(10), at(9, 55, day=2))
+    assert home.keys() == [first, first + ":d1"]
+    again = home.rows()[-1]
+    assert again["title"] == "New events are still not being judged"
+    assert "3 events are waiting" in again["body"] and "once a day" in again["body"]
+    assert "once a day" not in home.rows()[0]["body"]
+    assert not alerts.is_urgent(again)             # it waits for the morning like the first
+    # A worker that was itself away for days says what day it is, once.
+    home.tick(at(12, day=5))
+    assert home.keys() == [first, first + ":d1", first + ":d5"]
+    # The PC is back: nothing more, and the next outage starts from its own first message.
+    status(home, "ollama_last_error", "")
+    home.run(at(12, 5, day=5), at(12, day=7))
+    assert len(home.rows()) == 3
+
+
 def test_judging_rule_needs_a_long_outage_and_can_be_switched_off(home):
     status(home, "ollama_last_error", "boom", at(11, 30))
     status(home, "queue_pending", 2)
